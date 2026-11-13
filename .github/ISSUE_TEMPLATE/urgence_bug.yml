@@ -1,0 +1,24 @@
+name: "🚨 Urgence / Bug Bloquant"
+description: "Signaler un problème urgent ou bloquant sur le projet ZION"
+title: "[URGENCE] "
+labels: ["urgence", "P0 - Bloquant"]
+body:
+  - type: textarea
+    id: context
+    attributes:
+      label: "Problème constaté & Impact"
+      description: "Décrire le blocage et les services impactés (Docker, API, SQL, Frontend...)"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: "Étapes pour reproduire"
+    validations:
+      required: false
+  - type: textarea
+    id: resolution
+    attributes:
+      label: "Critères de résolution"
+    validations:
+      required: true

@@ -1,0 +1,58 @@
+name: "🎫 User Story / Tâche ZION"
+description: "Créer une nouvelle story ou tâche technique dans le backlog ZION"
+title: "[ZION-X] : "
+labels: ["backlog"]
+body:
+  - type: dropdown
+    id: epic
+    attributes:
+      label: "Epic"
+      options:
+        - "ZION-EPIC-1 : DevOps, Docker & CI/CD"
+        - "ZION-EPIC-2 : Modélisation & Base SQL"
+        - "ZION-EPIC-3 : Backend API REST PHP 8+"
+        - "ZION-EPIC-4 : Expérience Web Desktop Safeplace"
+        - "ZION-EPIC-5 : Expérience Mobile PWA"
+        - "ZION-EPIC-6 : Analytics & Exploration de Genres"
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: "Priorité / Urgence"
+      options:
+        - "P0 - Urgence / Bloquant"
+        - "P1 - Majeur"
+        - "P2 - Évolution"
+    validations:
+      required: true
+  - type: dropdown
+    id: sprint
+    attributes:
+      label: "Sprint"
+      options:
+        - "Backlog (Non planifié)"
+        - "Sprint 1 : Fondations & Docker"
+        - "Sprint 2 : API REST PHP 8"
+        - "Sprint 3 : Interface Desktop Safeplace"
+        - "Sprint 4 : PWA Mobile & Vitrine"
+    validations:
+      required: true
+  - type: input
+    id: points
+    attributes:
+      label: "Story Points"
+      placeholder: "Ex: 3 ou 5"
+  - type: textarea
+    id: description
+    attributes:
+      label: "Description (En tant que... Je veux... Afin de...)"
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: "Critères d'Acceptation"
+      placeholder: "- [ ] Critère 1\n- [ ] Critère 2"
+    validations:
+      required: true

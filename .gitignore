@@ -1,0 +1,35 @@
+# Environnement & Secrets
+.env
+.env.*
+!.env.example
+
+# Docker & Données locales
+docker/data/
+database/data/
+*.sql.gz
+*.sqlite
+
+# PHP / Composer
+vendor/
+composer.phar
+.phpunit.result.cache
+
+# Frontend / Node (si utilisé pour outils/PWA)
+node_modules/
+dist/
+build/
+
+# Logs & Cache
+*.log
+logs/
+tmp/
+cache/
+
+# OS & Éditeurs
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
