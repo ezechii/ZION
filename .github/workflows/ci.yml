@@ -46,18 +46,31 @@ jobs:
         ports:
           - 3306:3306
         options: >-
-          --health-cmd="mysqladmin ping -h localhost -u root -pci_root_password"
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --protocol=tcp -u root -pci_root_password"
           --health-interval=5s
           --health-timeout=5s
-          --health-retries=12
+          --health-retries=15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Wait for MySQL 8 TCP readiness
+        run: |
+          for i in $(seq 1 30); do
+            if mysql -h 127.0.0.1 --protocol=tcp -u root -pci_root_password zion_ci -e "SELECT 1" >/dev/null 2>&1; then
+              echo "OK: MySQL 8 TCP ready (attempt $i)."
+              exit 0
+            fi
+            echo "Waiting for MySQL 8 TCP... ($i/30)"
+            sleep 2
+          done
+          echo "ERROR: MySQL 8 TCP did not become ready in time."
+          exit 1
+
       - name: Execute schema (01_schema.sql) and seed (02_seed.sql)
         run: |
-          mysql -h 127.0.0.1 -u root -pci_root_password --default-character-set=utf8mb4 zion_ci < database/init/01_schema.sql
-          mysql -h 127.0.0.1 -u root -pci_root_password --default-character-set=utf8mb4 zion_ci < database/init/02_seed.sql
+          mysql -h 127.0.0.1 --protocol=tcp -u root -pci_root_password --default-character-set=utf8mb4 zion_ci < database/init/01_schema.sql
+          mysql -h 127.0.0.1 --protocol=tcp -u root -pci_root_password --default-character-set=utf8mb4 zion_ci < database/init/02_seed.sql
 
       - name: Verify seeded counts, view and CHECK constraints
         run: |
