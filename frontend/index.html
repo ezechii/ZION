@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZION — Environnement Docker opérationnel</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: #000000;
+      color: #ffffff;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      display: grid;
+      place-items: center;
+      padding: 2rem;
+    }
+    .box { text-align: center; max-width: 520px; }
+    h1 { font-size: 2.2rem; font-weight: 800; letter-spacing: -0.03em; margin-bottom: 0.75rem; }
+    p { color: rgba(255, 255, 255, 0.65); line-height: 1.6; margin-bottom: 1.5rem; }
+    a {
+      display: inline-block;
+      padding: 0.75rem 1.4rem;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+    a:hover { background: rgba(255, 255, 255, 0.24); }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>ZION</h1>
+    <p>L'environnement Docker Compose (Nginx + PHP 8.3 + MySQL 8 + Adminer) est prêt. L'interface complète SpatialFlow arrivera au Sprint 3.</p>
+    <a href="/api/health">Tester /api/health</a>
+  </div>
+</body>
+</html>
