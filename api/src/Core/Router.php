@@ -10,7 +10,12 @@ namespace Zion\Core;
 final class Router
 {
     /**
-     * @var array<int, array{method: string, pattern: string, regex: string, handler: array{0: class-string, 1: string}}>
+     * @var array<int, array{
+     *     method: string,
+     *     pattern: string,
+     *     regex: string,
+     *     handler: array{0: class-string, 1: string}
+     * }>
      */
     private array $routes = [];
 
