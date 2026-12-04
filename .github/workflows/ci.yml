@@ -1,0 +1,118 @@
+name: ZION CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  php-quality:
+    name: PHP 8.3 Lint, PSR-12 & PHPStan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.3 with linters
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo, pdo_mysql, mbstring, intl
+          tools: phpcs, phpstan
+
+      - name: Check PHP syntax (php -l)
+        run: |
+          find api -type f -name "*.php" -print0 | xargs -0 -n1 php -l
+
+      - name: Check coding style (PHP_CodeSniffer PSR-12)
+        run: phpcs --standard=PSR12 --extensions=php api/
+
+      - name: Run static analysis (PHPStan level 5)
+        run: phpstan analyse --level=5 --no-progress api/
+
+  sql-validation:
+    name: MySQL 8 Schema & Seed Validation
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_password
+          MYSQL_DATABASE: zion_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -u root -pci_root_password"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Execute schema (01_schema.sql) and seed (02_seed.sql)
+        run: |
+          mysql -h 127.0.0.1 -u root -pci_root_password --default-character-set=utf8mb4 zion_ci < database/init/01_schema.sql
+          mysql -h 127.0.0.1 -u root -pci_root_password --default-character-set=utf8mb4 zion_ci < database/init/02_seed.sql
+
+      - name: Verify seeded counts, view and CHECK constraints
+        run: |
+          TRACKS=$(mysql -h 127.0.0.1 -u root -pci_root_password -N -s zion_ci -e "SELECT COUNT(*) FROM tracks;")
+          RATINGS=$(mysql -h 127.0.0.1 -u root -pci_root_password -N -s zion_ci -e "SELECT COUNT(*) FROM ratings;")
+          SUMMARY=$(mysql -h 127.0.0.1 -u root -pci_root_password -N -s zion_ci -e "SELECT COUNT(*) FROM v_tracks_summary;")
+          echo "Tracks=$TRACKS | Ratings=$RATINGS | SummaryView=$SUMMARY"
+          test "$TRACKS" -eq 15
+          test "$RATINGS" -eq 15
+          test "$SUMMARY" -eq 15
+
+          # Vérifier que la contrainte CHECK rejette une note invalide (ex: 7.3)
+          if mysql -h 127.0.0.1 -u root -pci_root_password zion_ci -e "INSERT INTO ratings (track_id, score_sur_10) VALUES (1, 7.3);" 2>/dev/null; then
+            echo "ERROR: Invalid score 7.3 was unexpectedly accepted!"
+            exit 1
+          else
+            echo "OK: CHECK constraint properly rejected invalid score 7.3."
+          fi
+
+  docker-and-frontend:
+    name: Docker Compose Stack & Frontend Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml syntax
+        run: docker compose config --quiet
+
+      - name: Boot full ZION stack & smoke test /api/health
+        run: |
+          docker compose up -d --build
+          for i in $(seq 1 30); do
+            RESPONSE=$(curl -sS http://localhost:8080/api/health || true)
+            echo "Attempt $i: $RESPONSE"
+            if echo "$RESPONSE" | grep -q '"database": "connected"'; then
+              echo "OK: Nginx -> PHP 8.3-FPM -> MySQL 8 connected!"
+              break
+            fi
+            sleep 2
+          done
+          curl -fsS http://localhost:8080/api/health | grep -q '"status": "success"'
+          curl -fsS http://localhost:8080/ | grep -q 'ZION'
+
+      - name: Check Frontend (static or Vite build when available)
+        run: |
+          if [ -f frontend/package.json ]; then
+            cd frontend
+            npm ci
+            npm run build
+          else
+            test -f frontend/index.html
+            echo "OK: frontend/index.html présent (le build Vite sera exécuté automatiquement au Sprint 3)."
+          fi
+
+      - name: Tear down Docker stack
+        if: always()
+        run: docker compose down -v

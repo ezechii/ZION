@@ -1,11 +1,12 @@
 # 🦁 ZION — The Sanctuary of Sound & Peace
 
-![Status](https://img.shields.io/badge/Status-Architecture%20%26%20Design-orange)
+[![CI](https://github.com/ezechii/ZION/actions/workflows/ci.yml/badge.svg)](https://github.com/ezechii/ZION/actions/workflows/ci.yml)
+![Status](https://img.shields.io/badge/Status-Sprint%201%20%E2%80%94%20Fondations-orange)
 ![Docker](https://img.shields.io/badge/Docker-Compose-blue?logo=docker)
-![PHP](https://img.shields.io/badge/PHP-8.2%2B%20%2F%20POO-777BB4?logo=php)
-![SQL](https://img.shields.io/badge/Database-SQL%20Relationnel-4479A1?logo=mysql)
-![PWA](https://img.shields.io/badge/Frontend-PWA%20Mobile%20%26%20Web-5A0FC8)
-![Agile](https://img.shields.io/badge/Project%20Management-Jira%20Scrum-0052CC?logo=jira)
+![PHP](https://img.shields.io/badge/PHP-8.3%20%2F%20POO-777BB4?logo=php)
+![SQL](https://img.shields.io/badge/Database-MySQL%208.0-4479A1?logo=mysql)
+![PWA](https://img.shields.io/badge/Frontend-Web%20%26%20PWA-5A0FC8)
+![Agile](https://img.shields.io/badge/Project%20Management-GitHub%20Projects-181717?logo=github)
 
 > *"A safeplace to explore, rate, and reconnect through sound."*
 
@@ -32,7 +33,8 @@ Zion/
 ## 📋 Méthodologie & Suivi de Projet (Jira)
 
 L'intégralité du cycle de vie du projet est pilotée selon les standards Agile Scrum / Kanban :
-- Consulter le backlog officiel : [JIRA_BACKLOG_ZION.md](file:///C:/Users/djebe/Documents/Stage/Antigravity/Zion/JIRA_BACKLOG_ZION.md)
+- Consulter le backlog officiel : [JIRA_BACKLOG_ZION.md](./JIRA_BACKLOG_ZION.md)
+- Consulter la direction artistique & l'architecture : [docs/DESIGN_SYSTEM.md](./docs/DESIGN_SYSTEM.md)
 - Échelle d'évaluation : **Notation sur 10.0** avec pas de 0.5 point et journal d'introspection.
 
 ---
