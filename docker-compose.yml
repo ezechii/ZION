@@ -1,0 +1,89 @@
+services:
+  # 1. Serveur Web Nginx (Reverse Proxy API PHP + Frontend statique)
+  web:
+    image: nginx:1.27-alpine
+    container_name: zion_web
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8080}:80"
+    volumes:
+      - ./frontend:/var/www/html/frontend:ro
+      - ./api:/var/www/html/api:ro
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - api
+    networks:
+      - zion_network
+
+  # 2. Backend API REST PHP 8.3 (PHP-FPM + PDO MySQL + Composer)
+  api:
+    build:
+      context: ./docker/php
+      dockerfile: Dockerfile
+    container_name: zion_api
+    restart: unless-stopped
+    working_dir: /var/www/html/api
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: ${MYSQL_DATABASE:-zion_db}
+      DB_USER: ${MYSQL_USER:-zion_user}
+      DB_PASS: ${MYSQL_PASSWORD:-zion_secret}
+    volumes:
+      - ./api:/var/www/html/api
+      - ./docker/php/php.ini:/usr/local/etc/php/conf.d/99-zion.ini:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - zion_network
+
+  # 3. Base de données relationnelle MySQL 8 (initialisation auto via ./database/init)
+  db:
+    image: mysql:8.0
+    container_name: zion_db
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-zion_root_secret}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-zion_db}
+      MYSQL_USER: ${MYSQL_USER:-zion_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-zion_secret}
+      TZ: Europe/Paris
+    ports:
+      - "${DB_PORT:-3306}:3306"
+    volumes:
+      - zion_mysql_data:/var/lib/mysql
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - zion_network
+
+  # 4. Interface d'administration SQL légère (Adminer)
+  adminer:
+    image: adminer:4.8.1
+    container_name: zion_adminer
+    restart: unless-stopped
+    ports:
+      - "${ADMINER_PORT:-8081}:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+      ADMINER_DESIGN: pepa-linha-dark
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - zion_network
+
+volumes:
+  zion_mysql_data:
+    driver: local
+
+networks:
+  zion_network:
+    driver: bridge
