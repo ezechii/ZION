@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Zion\Controllers\HealthController;
+use Zion\Controllers\RatingController;
+use Zion\Controllers\TrackController;
 use Zion\Core\HttpException;
 use Zion\Core\JsonResponse;
 use Zion\Core\Request;
@@ -40,9 +42,22 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
 try {
     $router = new Router();
 
-    // Routes système (les endpoints tracks/ratings/search arrivent dans ZION-5)
+    // Routes système
     $router->get('/api', [HealthController::class, 'index']);
     $router->get('/api/health', [HealthController::class, 'index']);
+
+    // Routes métiers ZION-5 (routes statiques avant /api/tracks/{id})
+    $router->get('/api/tracks', [TrackController::class, 'index']);
+    $router->post('/api/tracks', [TrackController::class, 'store']);
+    $router->get('/api/tracks/search', [TrackController::class, 'search']);
+    $router->get('/api/tracks/automix', [TrackController::class, 'autoMix']);
+    $router->get('/api/tracks/{id}', [TrackController::class, 'show']);
+
+    $router->post('/api/ratings', [RatingController::class, 'store']);
+
+    // Référentiels pour le frontend
+    $router->get('/api/genres', [TrackController::class, 'genres']);
+    $router->get('/api/moods', [TrackController::class, 'moods']);
 
     $request = Request::fromGlobals();
     $router->dispatch($request);

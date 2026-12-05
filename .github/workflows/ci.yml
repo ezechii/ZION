@@ -115,6 +115,32 @@ jobs:
           curl -fsS http://localhost:8080/api/health | grep -q '"status": "success"'
           curl -fsS http://localhost:8080/ | grep -q 'ZION'
 
+          # Smoke tests end-to-end ZION-5 (GET, search, automix, POST track, POST rating valide/invalide)
+          curl -fsS "http://localhost:8080/api/tracks?page=1&limit=5" | grep -q '"total": 15'
+          curl -fsS "http://localhost:8080/api/tracks/search?genre=jazz&mood=nuit" | grep -q 'Blue in Green'
+          curl -fsS "http://localhost:8080/api/tracks/automix?limit=5" | grep -q '"strategy": "harmonic_bpm_camelot"'
+          curl -fsS "http://localhost:8080/api/genres" | grep -q 'Jazz'
+          curl -fsS "http://localhost:8080/api/moods" | grep -q 'Paix'
+
+          STATUS_CREATE=$(curl -s -o /tmp/create_track.json -w "%{http_code}" -X POST http://localhost:8080/api/tracks \
+            -H "Content-Type: application/json" \
+            -d '{"titre":"Autumn Leaves","artiste":"Cannonball Adderley","album":"Somethin Else","annee":1958,"duree_secondes":660,"genre_id":1,"bpm":96,"tonalite_camelot":"8A","mood_ids":[1,5],"score_sur_10":9.5,"coup_de_coeur":true,"journal_reflexion":"Test CI ZION-5"}')
+          echo "POST /api/tracks -> HTTP $STATUS_CREATE"
+          test "$STATUS_CREATE" -eq 201
+
+          STATUS_OK=$(curl -s -o /tmp/rate_ok.json -w "%{http_code}" -X POST http://localhost:8080/api/ratings \
+            -H "Content-Type: application/json" \
+            -d '{"track_id":1,"score_sur_10":9.5,"coup_de_coeur":true,"journal_reflexion":"Validation CI"}')
+          echo "POST /api/ratings (9.5) -> HTTP $STATUS_OK"
+          test "$STATUS_OK" -eq 201
+
+          STATUS_BAD=$(curl -s -o /tmp/rate_bad.json -w "%{http_code}" -X POST http://localhost:8080/api/ratings \
+            -H "Content-Type: application/json" \
+            -d '{"track_id":1,"score_sur_10":7.3}')
+          echo "POST /api/ratings (7.3 invalide) -> HTTP $STATUS_BAD"
+          test "$STATUS_BAD" -eq 400
+          echo "OK: Tous les endpoints REST ZION-5 sont validés end-to-end !"
+
       - name: Check Frontend (static or Vite build when available)
         run: |
           if [ -f frontend/package.json ]; then
