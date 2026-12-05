@@ -1,0 +1,13 @@
+{
+    "name": "ezechii/zion-api",
+    "description": "Backend API REST PHP 8.3 MVC/POO du projet ZION (Sanctuaire Musical & Visuel)",
+    "type": "project",
+    "require": {
+        "php": ">=8.2"
+    },
+    "autoload": {
+        "psr-4": {
+            "Zion\\": "src/"
+        }
+    }
+}
