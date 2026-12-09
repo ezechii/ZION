@@ -275,6 +275,10 @@ export async function submitRating({
           journal_reflexion,
         }),
       });
+      const saved = readLocalRatings();
+      delete saved[effectiveId];
+      if (track.deezer_id) delete saved[`dz_${track.deezer_id}`];
+      writeJsonStorage(LOCAL_RATINGS_KEY, saved);
       return { savedOnline: true, data: res.data };
     } catch {
       const saved = readLocalRatings();

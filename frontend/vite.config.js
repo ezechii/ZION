@@ -48,6 +48,7 @@ async function resolveYouTubeInNode(artist, title, apiKey = '') {
       'Accept-Language': 'fr-FR,fr;q=0.9,en;q=0.8',
       Cookie: 'CONSENT=YES+cb.20210328-17-p0.en+FX+999',
     },
+    signal: AbortSignal.timeout(4500),
   });
 
   if (!res.ok) return null;
@@ -62,7 +63,8 @@ async function resolveYouTubeInNode(artist, title, apiKey = '') {
     rawIds.map(async (id) => {
       try {
         const oe = await fetch(
-          `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}&format=json`
+          `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}&format=json`,
+          { signal: AbortSignal.timeout(3000) }
         );
         if (!oe.ok) return null;
         const meta = await oe.json();
@@ -88,19 +90,31 @@ async function resolveYouTubeInNode(artist, title, apiKey = '') {
     candidates: ordered,
     resolved_via: valid.length > 0 ? 'youtube_oembed' : 'youtube_search_fallback',
   };
-  ytMemoryCache.set(cacheKey, out);
+  if (valid.length > 0) {
+    ytMemoryCache.set(cacheKey, out);
+  }
   return { ...out, cached: false };
 }
 
 function attachYoutubeResolverMiddleware(middlewares) {
-  middlewares.use('/api/resolve/youtube', async (req, res) => {
+  middlewares.use('/api/resolve/youtube', async (req, res, next) => {
     const parsed = new URL(req.url || '', 'http://localhost');
+    if (parsed.pathname !== '/' && parsed.pathname !== '') {
+      next();
+      return;
+    }
+    if (req.method !== 'GET') {
+      res.statusCode = 405;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ status: 'error', message: 'Méthode non autorisée.' }));
+      return;
+    }
+
     const artist = (parsed.searchParams.get('artist') || '').trim();
     const title = (parsed.searchParams.get('title') || '').trim();
     const headerKey = req.headers['x-youtube-api-key'] || '';
     const apiKey = (
       (typeof headerKey === 'string' ? headerKey : '') ||
-      parsed.searchParams.get('api_key') ||
       process.env.VITE_YOUTUBE_API_KEY ||
       ''
     ).trim();
@@ -112,11 +126,11 @@ function attachYoutubeResolverMiddleware(middlewares) {
       return;
     }
 
-    // Si la stack Docker PHP/MySQL tourne sur :8080, on lui délègue pour profiter du cache SQL
+    // Si la stack Docker PHP/MySQL tourne sur :8080, on lui délègue (ECONNREFUSED immédiat si arrêtée)
     try {
       const upstream = await fetch(`http://127.0.0.1:8080/api/resolve/youtube${parsed.search}`, {
         headers: apiKey ? { 'X-YouTube-Api-Key': apiKey } : {},
-        signal: AbortSignal.timeout(550),
+        signal: AbortSignal.timeout(6000),
       });
       if (upstream.ok) {
         const body = await upstream.text();

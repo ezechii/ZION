@@ -32,7 +32,9 @@ final class ResolveController
         $deezerIdRaw = $request->query('deezer_id');
         $deezerId = is_numeric($deezerIdRaw) && (int) $deezerIdRaw > 0 ? (int) $deezerIdRaw : null;
 
-        $cacheKey = strtolower(self::normalizeAscii($artist) . '::' . self::normalizeAscii($title));
+        $cacheKey = $deezerId !== null
+            ? 'dz:' . $deezerId
+            : substr(strtolower(self::normalizeAscii($artist) . '::' . self::normalizeAscii($title)), 0, 190);
 
         $trackModel = null;
         try {
@@ -54,13 +56,10 @@ final class ResolveController
         $apiKeyHeader = isset($_SERVER['HTTP_X_YOUTUBE_API_KEY']) && is_string($_SERVER['HTTP_X_YOUTUBE_API_KEY'])
             ? trim($_SERVER['HTTP_X_YOUTUBE_API_KEY'])
             : '';
-        $apiKeyQuery = $request->query('api_key');
         $apiKeyEnv = getenv('YOUTUBE_API_KEY');
         $apiKey = $apiKeyHeader !== ''
             ? $apiKeyHeader
-            : (is_string($apiKeyQuery) && trim($apiKeyQuery) !== ''
-                ? trim($apiKeyQuery)
-                : (is_string($apiKeyEnv) ? trim($apiKeyEnv) : ''));
+            : (is_string($apiKeyEnv) ? trim($apiKeyEnv) : '');
 
         $resolved = null;
         if ($apiKey !== '') {
@@ -75,7 +74,7 @@ final class ResolveController
             throw HttpException::notFound('Aucun flux YouTube intégrable trouvé pour ce morceau.');
         }
 
-        if ($trackModel !== null) {
+        if ($trackModel !== null && $resolved['resolved_via'] !== 'youtube_search_fallback') {
             $trackModel->saveCachedYouTubeResolution(
                 $trackId,
                 $deezerId,

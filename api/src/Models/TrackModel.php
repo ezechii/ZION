@@ -246,10 +246,12 @@ final class TrackModel extends BaseModel
 
             if ($existing === null) {
                 $existing = $this->fetchOne(
-                    'SELECT id FROM tracks WHERE LOWER(titre) = LOWER(:t) AND LOWER(artiste) = LOWER(:a) LIMIT 1',
+                    'SELECT id FROM tracks WHERE LOWER(titre) = LOWER(:t) AND LOWER(artiste) = LOWER(:a) '
+                    . 'AND (deezer_id IS NULL OR deezer_id = :dz_chk) LIMIT 1',
                     [
                         't' => (string) $trackData['titre'],
                         'a' => (string) $trackData['artiste'],
+                        'dz_chk' => $deezerId,
                     ]
                 );
             }
@@ -379,10 +381,11 @@ final class TrackModel extends BaseModel
                 }
             }
 
+            $normalizedKey = substr($cacheKey, 0, 190);
             $row = $this->fetchOne(
                 'SELECT youtube_video_id, candidates_json, resolved_via '
                 . 'FROM youtube_resolutions WHERE cache_key = :ck LIMIT 1',
-                ['ck' => $cacheKey]
+                ['ck' => $normalizedKey]
             );
             if ($row !== null && !empty($row['youtube_video_id'])) {
                 return $this->decodeCachedResolutionRow($row);

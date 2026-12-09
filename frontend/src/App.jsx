@@ -80,14 +80,13 @@ export function App() {
 
   const handleEnded = useCallback(() => handleStep(1), [handleStep]);
 
-  const audioUrl = currentTrack?.stream_url || currentTrack?.preview_url || currentTrack?.source_url || null;
-
   const engine = useAudioEngine({
-    audioUrl,
-    isLive: Boolean(currentTrack?.is_live),
+    track: currentTrack,
+    queue,
     volume,
     eqPreset,
     onEnded: handleEnded,
+    ytContainerId: 'zion-yt-player-frame',
   });
 
   // Chargement initial du Sanctuaire + enrichissement des pochettes HD
@@ -296,6 +295,14 @@ export function App() {
 
   return (
     <div className="min-h-screen w-full bg-black text-white">
+      {/* Lecteur YouTube IFrame API persistant hors-écran (audio intégral sans coupure entre Home et Plein Écran) */}
+      <div
+        aria-hidden="true"
+        className="fixed top-0 -left-[9999px] w-[200px] h-[200px] pointer-events-none overflow-hidden"
+      >
+        <div id="zion-yt-player-frame" />
+      </div>
+
       <AnimatePresence mode="wait">
         {viewMode === 'home' ? (
           <HomeView

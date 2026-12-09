@@ -238,11 +238,7 @@ export function NowPlayingView({
               <div className="flex items-center gap-2">
                 <AudioVisualizer levels={levels} accent={theme.accent} isPlaying={isPlaying} />
                 <span className="px-3 py-0.5 rounded-full bg-white/15 text-[10px] tracking-widest uppercase font-bold text-white/90">
-                  {track.is_live
-                    ? 'FLAC LIVE · 16-BIT'
-                    : track.preview_url
-                      ? 'AAC HD · PREVIEW'
-                      : `${(track.source_type || 'HI-FI').toUpperCase()} · ZION`}
+                  {track.is_live ? 'FLAC LIVE · 16-BIT' : 'INTÉGRAL · YOUTUBE'}
                 </span>
               </div>
 
