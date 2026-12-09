@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Disc3, ListMusic, Music2, SlidersHorizontal, Sparkles, Star, X } from 'lucide-react';
+import { Check, Disc3, KeyRound, ListMusic, Music2, SlidersHorizontal, Sparkles, Star, X } from 'lucide-react';
 import { EQ_PRESETS } from '../hooks/useAudioEngine';
+import { getStoredYouTubeApiKey, setStoredYouTubeApiKey } from '../services/api';
 import { fetchLyrics } from '../services/enrichment';
 import { AlbumArtwork } from './AlbumArtwork';
 import { RatingPanel } from './RatingPanel';
@@ -19,9 +20,29 @@ export function FloatingSheet({
   eqPreset,
   onChangeEqPreset,
   currentTime,
+  playbackMode = 'youtube_full',
   onRatingSaved,
 }) {
   const [lyricsState, setLyricsState] = useState({ loading: false, status: 'idle', synced: [], plain: null });
+  const [ytApiKeyInput, setYtApiKeyInput] = useState(() => getStoredYouTubeApiKey());
+  const [savedKeyNotice, setSavedKeyNotice] = useState(null);
+
+  const hasCustomKey = Boolean(getStoredYouTubeApiKey());
+
+  const handleSaveApiKey = (e) => {
+    e.preventDefault();
+    const cleaned = ytApiKeyInput.trim();
+    setStoredYouTubeApiKey(cleaned);
+    setSavedKeyNotice(cleaned ? 'Clé enregistrée pour les prochaines résolutions.' : 'Clé effacée : retour au mode automatique.');
+    setTimeout(() => setSavedKeyNotice(null), 3500);
+  };
+
+  const handleClearApiKey = () => {
+    setYtApiKeyInput('');
+    setStoredYouTubeApiKey('');
+    setSavedKeyNotice('Clé effacée : retour au mode automatique.');
+    setTimeout(() => setSavedKeyNotice(null), 3500);
+  };
 
   useEffect(() => {
     if (openTab !== 'lyrics' || !track) return;
@@ -139,9 +160,11 @@ export function FloatingSheet({
 
                   {/* Web Audio EQ Preset Selector */}
                   <div className="p-4 rounded-[22px] bg-white/5 space-y-3">
-                    <div className="text-xs font-semibold text-white/75 flex items-center gap-2">
-                      <SlidersHorizontal className="w-3.5 h-3.5" style={{ color: theme.accent }} />
-                      Profil Égaliseur (Web Audio)
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-semibold text-white/75 flex items-center gap-2">
+                        <SlidersHorizontal className="w-3.5 h-3.5" style={{ color: theme.accent }} />
+                        Profil Égaliseur (Web Audio)
+                      </div>
                     </div>
                     <div className="grid grid-cols-3 gap-1.5 p-1 rounded-full bg-black/30">
                       {Object.entries(EQ_PRESETS).map(([key, preset]) => {
@@ -162,6 +185,11 @@ export function FloatingSheet({
                         );
                       })}
                     </div>
+                    <p className="text-[11px] text-white/45 leading-relaxed">
+                      {playbackMode === 'youtube_full'
+                        ? 'Actif sur les flux directs FLAC et aperçus audio ; géré directement par le flux studio sur ce titre.'
+                        : 'Égaliseur 3 bandes actif en temps réel sur ce flux audio.'}
+                    </p>
                   </div>
 
                   {/* Player Theme Segmented Pill (Fluid vs Static) */}
@@ -195,6 +223,62 @@ export function FloatingSheet({
                       </button>
                     </div>
                   </div>
+
+                  {/* Source Audio & Clé YouTube Data API v3 (optionnel) */}
+                  <form onSubmit={handleSaveApiKey} className="p-4 rounded-[22px] bg-white/5 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-semibold text-white/80 flex items-center gap-2">
+                        <KeyRound className="w-3.5 h-3.5" style={{ color: theme.accent }} />
+                        Source Audio &amp; Clé YouTube API
+                      </div>
+                      <span
+                        className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full"
+                        style={{
+                          background: hasCustomKey ? theme.pillBg : 'rgba(16, 185, 129, 0.16)',
+                          color: hasCustomKey ? theme.pillText : '#6ee7b7',
+                        }}
+                      >
+                        {hasCustomKey ? 'Clé personnelle' : 'Auto sans clé'}
+                      </span>
+                    </div>
+
+                    <p className="text-[11px] text-white/50 leading-relaxed">
+                      Optionnel : renseigne ta clé YouTube Data API v3 pour utiliser ton propre quota de recherche audio.
+                    </p>
+
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="password"
+                        value={ytApiKeyInput}
+                        onChange={(e) => setYtApiKeyInput(e.target.value)}
+                        placeholder="AIzaSy… (laisser vide = automatique)"
+                        aria-label="Clé YouTube Data API v3 optionnelle"
+                        className="flex-1 min-w-0 px-3.5 py-2 rounded-full bg-black/35 text-xs text-white placeholder:text-white/35 outline-none border border-white/10 focus:border-white/25 transition"
+                      />
+                      <button
+                        type="submit"
+                        className="px-3.5 py-2 rounded-full text-xs font-bold transition shrink-0 flex items-center gap-1"
+                        style={{ background: theme.pillBg, color: theme.pillText }}
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        OK
+                      </button>
+                      {hasCustomKey && (
+                        <button
+                          type="button"
+                          onClick={handleClearApiKey}
+                          aria-label="Effacer la clé API"
+                          className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition shrink-0"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    {savedKeyNotice && (
+                      <div className="text-[11px] text-emerald-300 font-medium">{savedKeyNotice}</div>
+                    )}
+                  </form>
 
                   {/* Track Audio Technical Pill */}
                   <div className="p-4 rounded-[22px] bg-white/5 flex items-center gap-3">
