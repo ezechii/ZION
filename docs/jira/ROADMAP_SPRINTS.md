@@ -37,7 +37,7 @@ Suivi complet des 4 sprints planifiés dans [JIRA_BACKLOG_ZION.md](../../JIRA_BA
 | Ticket | Titre | Priorité | Story Points | Pull Request | Statut |
 | :--- | :--- | :--- | :---: | :--- | :--- |
 | `ZION-8` | Manifeste PWA, icônes PNG haute résolution, Service Worker (`sw.js`) et ergonomie mobile | P1 | 3 | PR `#19` | Terminé |
-| `ZION-9` | Documentation finale, captures PC/mobile et exports de sprints (`docs/jira/`) | P1 | 2 | PR `#20` | En revue |
+| `ZION-9` | Documentation finale, captures PC/mobile et exports de sprints (`docs/jira/`) | P1 | 2 | PR `#20` | Terminé |
 
 ## Pistes d'évolution (v2)
 

@@ -113,5 +113,5 @@ Objectif : rendre l'application installable sur smartphone et finaliser la docum
 | :--- | :--- | :--- |
 | À faire (To Do) | Spécifié, prêt à être codé | *(Aucun)* |
 | En cours (In Progress) | En cours de développement | *(Aucun)* |
-| En revue (Code Review) | Pull Request ouverte, en attente de validation | ZION-9 |
-| Terminé (Done) | Mergé sur `main`, testé en CI | ZION-1, ZION-2, ZION-3, ZION-4, ZION-5, ZION-6, ZION-7, ZION-8 |
+| En revue (Code Review) | Pull Request ouverte, en attente de validation | *(Aucun)* |
+| Terminé (Done) | Mergé sur `main`, testé en CI | ZION-1, ZION-2, ZION-3, ZION-4, ZION-5, ZION-6, ZION-7, ZION-8, ZION-9 |

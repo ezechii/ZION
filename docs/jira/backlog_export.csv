@@ -7,4 +7,4 @@ ZION-5,Endpoints de gestion des Morceaux et Notations /10,Story,ZION-EPIC-3,P0 -
 ZION-6,Systeme de Design et Interface PC Plein Cadre,Story,ZION-EPIC-4,P1 - Majeur,Sprint 3,3,Done,#17
 ZION-7,Lecteur Web Audio / Couleurs Canvas / Paroles LRCLIB / Notation /10,Story,ZION-EPIC-4,P0 - Urgence / Bloquant,Sprint 3,5,Done,#18
 ZION-8,Transformation en PWA (Manifest, Service Worker, UX Mobile),Story,ZION-EPIC-5,P1 - Majeur,Sprint 4,3,Done,#19
-ZION-9,Documentation finale et exports Agile dans docs/jira,Story,ZION-EPIC-1,P1 - Majeur,Sprint 4,2,In Review,#20
+ZION-9,Documentation finale et exports Agile dans docs/jira,Story,ZION-EPIC-1,P1 - Majeur,Sprint 4,2,Done,#20
