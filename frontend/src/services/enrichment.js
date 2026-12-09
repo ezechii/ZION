@@ -4,9 +4,9 @@ const lyricsCache = new Map();
 export const LIVE_FLAC_STATIONS = [
   {
     id: 901,
-    titre: 'Mother Earth Jazz',
-    artiste: 'Radio audiophile en direct',
-    album: 'Café Jazz Live · FLAC',
+    titre: 'FIP Jazz',
+    artiste: 'Radio France · Sans pub',
+    album: 'Hi-Fi AAC · Direct',
     annee: 2026,
     url_pochette: null,
     duree_secondes: 0,
@@ -14,7 +14,7 @@ export const LIVE_FLAC_STATIONS = [
     bpm: 86,
     tonalite_camelot: '8A',
     source_type: 'radio_flac',
-    stream_url: 'https://motherearth.streamserver24.com/listen/motherearth_jazz/motherearth.jazz',
+    stream_url: 'https://icecast.radiofrance.fr/fipjazz-hifi.aac',
     is_live: true,
     genre_nom: 'Jazz',
     note_moyenne: 9.5,

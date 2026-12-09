@@ -40,6 +40,8 @@ export function App() {
     });
   }, []);
 
+  const handleEnded = useCallback(() => handleStep(1), [handleStep]);
+
   const audioUrl = currentTrack?.stream_url || currentTrack?.preview_url || currentTrack?.source_url || null;
 
   const engine = useAudioEngine({
@@ -47,7 +49,7 @@ export function App() {
     isLive: Boolean(currentTrack?.is_live),
     volume,
     eqPreset,
-    onEnded: () => handleStep(1),
+    onEnded: handleEnded,
   });
 
   // Chargement initial API + enrichissement progressif des pochettes HD iTunes
@@ -153,6 +155,7 @@ export function App() {
 
   const handlePlayTrack = (track, openPlayer = false) => {
     setCurrentTrack(track);
+    engine.requestAutoPlay();
     if (openPlayer) setViewMode('player');
   };
 
@@ -169,6 +172,7 @@ export function App() {
       );
       setQueue(enriched);
       setCurrentTrack(enriched[0]);
+      engine.requestAutoPlay();
       setViewMode('player');
     }
   };
@@ -237,8 +241,14 @@ export function App() {
             onChangeEqPreset={setEqPreset}
             onSeekPercent={engine.seekToPercent}
             onTogglePlay={engine.togglePlay}
-            onPrev={() => handleStep(-1)}
-            onNext={() => handleStep(1)}
+            onPrev={() => {
+              engine.requestAutoPlay();
+              handleStep(-1);
+            }}
+            onNext={() => {
+              engine.requestAutoPlay();
+              handleStep(1);
+            }}
             onMinimize={() => setViewMode('home')}
             onSelectTrack={(item) => handlePlayTrack(item, true)}
             isFluid={isFluid}

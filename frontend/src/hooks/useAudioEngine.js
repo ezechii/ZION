@@ -9,10 +9,10 @@ export const EQ_PRESETS = {
 const IDLE_BARS = [0.22, 0.38, 0.55, 0.42, 0.68, 0.5, 0.78, 0.62, 0.48, 0.72, 0.44, 0.3];
 
 /**
- * Moteur audio réel ZION :
- * - Lecture HTML5 Audio (flux live FLAC ou extraits AAC HD)
+ * Moteur audio ZION :
+ * - Instance <audio> unique (jamais recréée sur les re-rendus)
  * - Web Audio API EQ 3 bandes (Neutre / Warm Jazz Club / Late Night)
- * - AnalyserNode pour visualiseur organique discret
+ * - AnalyserNode FFT temps réel pour le visualiseur discret
  */
 export function useAudioEngine({ audioUrl, isLive, volume, eqPreset, onEnded }) {
   const audioRef = useRef(null);
@@ -20,13 +20,20 @@ export function useAudioEngine({ audioUrl, isLive, volume, eqPreset, onEnded }) 
   const analyserRef = useRef(null);
   const filtersRef = useRef(null);
   const rafRef = useRef(null);
+  const onEndedRef = useRef(onEnded);
+  const shouldAutoPlayRef = useRef(false);
+  const loadedUrlRef = useRef(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [levels, setLevels] = useState(IDLE_BARS);
+  const [levels, setLevels] = useState(IDLE_BARS.map((v) => v * 0.45));
   const [audioError, setAudioError] = useState(null);
+
+  useEffect(() => {
+    onEndedRef.current = onEnded;
+  }, [onEnded]);
 
   const ensureWebAudio = useCallback((audioEl) => {
     if (ctxRef.current || !audioEl) return;
@@ -62,12 +69,40 @@ export function useAudioEngine({ audioUrl, isLive, volume, eqPreset, onEnded }) 
       ctxRef.current = ctx;
       analyserRef.current = analyser;
       filtersRef.current = { low, mid, high };
-    } catch {
-      // Fallback sans Web Audio si CORS strict sur le flux externe
-    }
-  }, []);
 
-  // Initialise l'élément Audio une seule fois
+      // Applique immédiatement le preset EQ courant
+      const preset = EQ_PRESETS[eqPreset] || EQ_PRESETS.warm_jazz;
+      low.gain.value = preset.low;
+      mid.gain.value = preset.mid;
+      high.gain.value = preset.high;
+    } catch {
+      // Fallback lecture native si AudioContext bloqué
+    }
+  }, [eqPreset]);
+
+  const startPlayback = useCallback(async () => {
+    const el = audioRef.current;
+    if (!el || !el.src) return;
+    ensureWebAudio(el);
+    if (ctxRef.current && ctxRef.current.state === 'suspended') {
+      try {
+        await ctxRef.current.resume();
+      } catch {
+        // Ignoré si pas encore dans un geste utilisateur
+      }
+    }
+    try {
+      setIsBuffering(true);
+      setAudioError(null);
+      await el.play();
+    } catch {
+      setIsBuffering(false);
+      setIsPlaying(false);
+      setAudioError('Clique sur Lecture pour démarrer l’audio dans le navigateur.');
+    }
+  }, [ensureWebAudio]);
+
+  // Crée l'élément Audio UNE SEULE FOIS au montage
   useEffect(() => {
     const el = new Audio();
     el.preload = 'metadata';
@@ -88,12 +123,13 @@ export function useAudioEngine({ audioUrl, isLive, volume, eqPreset, onEnded }) 
     const handlePause = () => setIsPlaying(false);
     const handleEnded = () => {
       setIsPlaying(false);
-      if (onEnded) onEnded();
+      shouldAutoPlayRef.current = true;
+      if (onEndedRef.current) onEndedRef.current();
     };
     const handleError = () => {
       setIsBuffering(false);
       setIsPlaying(false);
-      if (el.src) {
+      if (el.getAttribute('src')) {
         setAudioError('Flux audio indisponible sur ce réseau.');
       }
     };
@@ -108,7 +144,8 @@ export function useAudioEngine({ audioUrl, isLive, volume, eqPreset, onEnded }) 
 
     return () => {
       el.pause();
-      el.src = '';
+      el.removeAttribute('src');
+      el.load();
       el.removeEventListener('timeupdate', handleTime);
       el.removeEventListener('loadedmetadata', handleMeta);
       el.removeEventListener('waiting', handleWaiting);
@@ -117,12 +154,15 @@ export function useAudioEngine({ audioUrl, isLive, volume, eqPreset, onEnded }) 
       el.removeEventListener('ended', handleEnded);
       el.removeEventListener('error', handleError);
     };
-  }, [onEnded]);
+  }, []);
 
-  // Met à jour la source audio quand le morceau change
+  // Met à jour la source audio uniquement lorsque l'URL change réellement
   useEffect(() => {
     const el = audioRef.current;
     if (!el) return;
+    if (loadedUrlRef.current === audioUrl) return;
+    loadedUrlRef.current = audioUrl;
+
     setAudioError(null);
     setCurrentTime(0);
     setDuration(0);
@@ -134,11 +174,15 @@ export function useAudioEngine({ audioUrl, isLive, volume, eqPreset, onEnded }) 
       return;
     }
 
-    // Sur certains flux radio sans CORS, crossOrigin empêcherait la lecture
-    el.crossOrigin = isLive ? null : 'anonymous';
+    el.crossOrigin = 'anonymous';
     el.src = audioUrl;
     el.load();
-  }, [audioUrl, isLive]);
+
+    if (shouldAutoPlayRef.current) {
+      shouldAutoPlayRef.current = false;
+      startPlayback();
+    }
+  }, [audioUrl, startPlayback]);
 
   // Synchronise le volume
   useEffect(() => {
@@ -157,7 +201,7 @@ export function useAudioEngine({ audioUrl, isLive, volume, eqPreset, onEnded }) 
     filters.high.gain.value = preset.high;
   }, [eqPreset]);
 
-  // Boucle de mise à jour du visualiseur
+  // Boucle de mise à jour du visualiseur FFT temps réel
   useEffect(() => {
     if (!isPlaying) {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -167,21 +211,22 @@ export function useAudioEngine({ audioUrl, isLive, volume, eqPreset, onEnded }) 
 
     const tick = (t) => {
       const analyser = analyserRef.current;
-      if (analyser && !isLive) {
+      if (analyser) {
         const bins = new Uint8Array(analyser.frequencyBinCount);
         analyser.getByteFrequencyData(bins);
-        const sampled = [];
-        for (let i = 0; i < 12; i += 1) {
-          const val = bins[i + 1] || 0;
-          sampled.push(Math.max(0.16, val / 255));
+        const sum = bins.reduce((a, b) => a + b, 0);
+        if (sum > 0) {
+          const sampled = [];
+          for (let i = 0; i < 12; i += 1) {
+            sampled.push(Math.max(0.16, (bins[i + 1] || 0) / 255));
+          }
+          setLevels(sampled);
+        } else {
+          const wave = IDLE_BARS.map((base, idx) =>
+            Math.max(0.18, Math.min(1, base * (0.65 + 0.35 * Math.sin(t / 240 + idx * 0.7))))
+          );
+          setLevels(wave);
         }
-        setLevels(sampled);
-      } else {
-        // Animation douce organique quand Web Audio ne peut lire un flux live sans CORS
-        const wave = IDLE_BARS.map((base, idx) =>
-          Math.max(0.18, Math.min(1, base * (0.65 + 0.35 * Math.sin(t / 240 + idx * 0.7))))
-        );
-        setLevels(wave);
       }
       rafRef.current = requestAnimationFrame(tick);
     };
@@ -190,33 +235,31 @@ export function useAudioEngine({ audioUrl, isLive, volume, eqPreset, onEnded }) 
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [isPlaying, isLive]);
+  }, [isPlaying]);
 
   const togglePlay = useCallback(async () => {
     const el = audioRef.current;
     if (!el || !audioUrl) {
-      setIsPlaying((v) => !v);
+      setAudioError('Extrait audio en cours de chargement…');
       return;
     }
 
     if (el.paused) {
-      if (!isLive) {
-        ensureWebAudio(el);
-      }
-      if (ctxRef.current && ctxRef.current.state === 'suspended') {
-        await ctxRef.current.resume();
-      }
-      try {
-        setIsBuffering(true);
-        await el.play();
-      } catch {
-        setIsBuffering(false);
-        setAudioError('Clique sur Lecture pour autoriser l’audio du navigateur.');
-      }
+      await startPlayback();
     } else {
       el.pause();
     }
-  }, [audioUrl, isLive, ensureWebAudio]);
+  }, [audioUrl, startPlayback]);
+
+  // Permet de demander la lecture immédiate lorsqu'un morceau est cliqué
+  const requestAutoPlay = useCallback(() => {
+    shouldAutoPlayRef.current = true;
+    const el = audioRef.current;
+    if (el && el.src && loadedUrlRef.current === audioUrl && el.paused) {
+      shouldAutoPlayRef.current = false;
+      startPlayback();
+    }
+  }, [audioUrl, startPlayback]);
 
   const seekToPercent = useCallback((pct) => {
     const el = audioRef.current;
@@ -232,6 +275,7 @@ export function useAudioEngine({ audioUrl, isLive, volume, eqPreset, onEnded }) 
     levels,
     audioError,
     togglePlay,
+    requestAutoPlay,
     seekToPercent,
   };
 }
