@@ -67,10 +67,11 @@ jobs:
           echo "ERROR: MySQL 8 TCP did not become ready in time."
           exit 1
 
-      - name: Execute schema (01_schema.sql) and seed (02_seed.sql)
+      - name: Execute schema (01_schema.sql), seed (02_seed.sql) and V2 cache (03_v2_youtube_cache.sql)
         run: |
           mysql -h 127.0.0.1 --protocol=tcp -u root -pci_root_password --default-character-set=utf8mb4 zion_ci < database/init/01_schema.sql
           mysql -h 127.0.0.1 --protocol=tcp -u root -pci_root_password --default-character-set=utf8mb4 zion_ci < database/init/02_seed.sql
+          mysql -h 127.0.0.1 --protocol=tcp -u root -pci_root_password --default-character-set=utf8mb4 zion_ci < database/init/03_v2_youtube_cache.sql
 
       - name: Verify seeded counts, view and CHECK constraints
         run: |
@@ -139,7 +140,15 @@ jobs:
             -d '{"track_id":1,"score_sur_10":7.3}')
           echo "POST /api/ratings (7.3 invalide) -> HTTP $STATUS_BAD"
           test "$STATUS_BAD" -eq 400
-          echo "OK: Tous les endpoints REST ZION-5 sont validés end-to-end !"
+
+          # Smoke tests V2 ZION-11 (cache YouTube MySQL + upsert catalogue mondial)
+          curl -fsS "http://localhost:8080/api/resolve/youtube?track_id=1&artist=Miles+Davis&title=Blue+in+Green" | grep -q 'btg4BREPFto'
+          STATUS_UPSERT=$(curl -s -o /tmp/upsert_ext.json -w "%{http_code}" -X POST http://localhost:8080/api/tracks/upsert-external \
+            -H "Content-Type: application/json" \
+            -d '{"titre":"Instant Crush","artiste":"Daft Punk","album":"Random Access Memories","duree_secondes":337,"deezer_id":67238732,"youtube_video_id":"IJSK_R0ZkGk","moods":["Nuit","Paix"],"score_sur_10":9.5,"coup_de_coeur":true}')
+          echo "POST /api/tracks/upsert-external -> HTTP $STATUS_UPSERT"
+          test "$STATUS_UPSERT" -eq 201
+          echo "OK: Tous les endpoints REST ZION-5 et V2 ZION-11 sont validés end-to-end !"
 
       - name: Check Frontend (Vite build + PWA manifest & service worker)
         run: |
