@@ -32,6 +32,7 @@ export function NowPlayingView({
   duration,
   levels,
   audioError,
+  playbackMode = 'youtube_full',
   volume,
   eqPreset,
   onChangeVolume,
@@ -240,9 +241,9 @@ export function NowPlayingView({
                 <span className="px-3 py-0.5 rounded-full bg-white/15 text-[10px] tracking-widest uppercase font-bold text-white/90">
                   {track.is_live
                     ? 'FLAC LIVE · 16-BIT'
-                    : track.preview_url
-                      ? 'AAC HD · PREVIEW'
-                      : `${(track.source_type || 'HI-FI').toUpperCase()} · ZION`}
+                    : playbackMode === 'preview_fallback'
+                      ? 'EXTRAIT · RESTREINT PAR LE LABEL'
+                      : 'INTÉGRAL · YOUTUBE'}
                 </span>
               </div>
 
