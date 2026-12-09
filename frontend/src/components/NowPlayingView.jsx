@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ChevronDown,
@@ -52,6 +52,7 @@ export function NowPlayingView({
   const [savingLike, setSavingLike] = useState(false);
   const [openSheet, setOpenSheet] = useState(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const likeReqSeqRef = useRef(0);
 
   useEffect(() => {
     setLiked(Boolean(track.coup_de_coeur));
@@ -59,8 +60,10 @@ export function NowPlayingView({
 
   const handleToggleLike = async () => {
     if (savingLike) return;
+    const reqId = ++likeReqSeqRef.current;
     const nextLiked = !liked;
-    const nextScore = track.note_moyenne != null ? Number(track.note_moyenne) : 9.0;
+    const rawScore = track.note_moyenne != null ? Number(track.note_moyenne) : 9.0;
+    const nextScore = Math.max(0, Math.min(10, Math.round(rawScore * 2) / 2));
     setLiked(nextLiked);
     setSavingLike(true);
 
@@ -74,7 +77,7 @@ export function NowPlayingView({
         moods: track.moods?.length ? track.moods : [],
       });
 
-      if (onRatingSaved) {
+      if (reqId === likeReqSeqRef.current && onRatingSaved) {
         onRatingSaved({
           track,
           trackId: track.id,
@@ -85,7 +88,9 @@ export function NowPlayingView({
         });
       }
     } finally {
-      setSavingLike(false);
+      if (reqId === likeReqSeqRef.current) {
+        setSavingLike(false);
+      }
     }
   };
 
@@ -274,11 +279,15 @@ export function NowPlayingView({
               <div className="flex items-center gap-2">
                 <AudioVisualizer levels={levels} accent={theme.accent} isPlaying={isPlaying} />
                 <span className="px-3 py-0.5 rounded-full bg-white/15 text-[10px] tracking-widest uppercase font-bold text-white/90">
-                  {track.is_live
-                    ? 'FLAC LIVE · 16-BIT'
-                    : playbackMode === 'preview_fallback'
-                      ? 'EXTRAIT · RESTREINT PAR LE LABEL'
-                      : 'AUDIO INTÉGRAL · HQ'}
+                  {playbackMode === 'local_lossless'
+                    ? `${track.local_format || 'FLAC'} LOCAL · LOSSLESS`
+                    : playbackMode === 'live_flac' || track.is_live
+                      ? 'FLAC LIVE · 16-BIT'
+                      : playbackMode === 'audius_320'
+                        ? 'AUDIUS · 320 KBPS'
+                        : playbackMode === 'preview_fallback'
+                          ? 'EXTRAIT · RESTREINT PAR LE LABEL'
+                          : 'AUDIO INTÉGRAL · HQ'}
                 </span>
               </div>
 

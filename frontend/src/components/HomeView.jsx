@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Disc3, Globe2, Loader2, Play, Radio, Search, Sparkles, X } from 'lucide-react';
+import { Disc3, FolderUp, Globe2, Loader2, Play, Radio, Search, Sparkles, X } from 'lucide-react';
 import { LIVE_FLAC_STATIONS } from '../services/enrichment';
 import { formatDuration } from '../utils/theme';
 import { AlbumArtwork } from './AlbumArtwork';
@@ -26,7 +26,9 @@ export function HomeView({
   onSelectMood,
   onStartAutoMix,
   onPlayTrack,
+  onImportLocalFiles,
 }) {
+  const fileInputRef = useRef(null);
   const trimmedQuery = (searchQuery || '').trim();
   const isSearching = trimmedQuery.length > 0;
 
@@ -304,14 +306,41 @@ export function HomeView({
         </>
       )}
 
-      {/* Section 3: Réécouter · Sanctuaire (Sélections notées et coups de cœur) */}
-      {sanctuaryCards.length > 0 && (
+      {/* Section 3: Réécouter · Sanctuaire (Sélections notées, coups de cœur & fichiers Lossless locaux) */}
+      {(sanctuaryCards.length > 0 || onImportLocalFiles) && (
         <section>
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <h2 className="zion-title text-2xl text-white">
               {isSearching ? 'Dans ton Sanctuaire' : 'Réécouter · Sanctuaire'}
             </h2>
-            <span className="text-xs font-mono text-white/45">{sanctuaryCards.length} sélections</span>
+            <div className="flex items-center gap-3">
+              {onImportLocalFiles && (
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    accept=".flac,.wav,.alac,.m4a,.mp3,.ogg,.aac,audio/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      if (e.target.files?.length) {
+                        onImportLocalFiles(e.target.files);
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-[#161412] hover:bg-white/15 border border-white/15 flex items-center gap-1.5 transition"
+                  >
+                    <FolderUp className="w-3.5 h-3.5 text-[#FF8547]" />
+                    Importer FLAC / WAV
+                  </button>
+                </>
+              )}
+              <span className="text-xs font-mono text-white/45">{sanctuaryCards.length} sélections</span>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
@@ -328,10 +357,12 @@ export function HomeView({
                 <div className="px-0.5">
                   <div className="text-sm font-bold text-white truncate">{track.titre}</div>
                   <div className="text-xs text-white/55 truncate mt-0.5">
-                    {track.artiste}
-                    {track.note_moyenne != null
+                    {track.is_local_file
+                      ? `${track.local_format || 'FLAC'} · Local`
+                      : track.artiste}
+                    {!track.is_local_file && track.note_moyenne != null
                       ? ` · ★ ${Number(track.note_moyenne).toFixed(1)}`
-                      : track.annee
+                      : !track.is_local_file && track.annee
                         ? ` · ${track.annee}`
                         : ''}
                   </div>

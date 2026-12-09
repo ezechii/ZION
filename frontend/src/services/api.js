@@ -2,7 +2,7 @@ import { FALLBACK_GENRES, FALLBACK_MOODS, FALLBACK_TRACKS } from '../data/fallba
 
 const LOCAL_RATINGS_KEY = 'zion_local_ratings_v1';
 const LOCAL_SANCTUARY_TRACKS_KEY = 'zion_local_sanctuary_tracks_v2';
-const LOCAL_YT_CACHE_KEY = 'zion_yt_resolutions_v4';
+const LOCAL_YT_CACHE_KEY = 'zion_yt_resolutions_v5';
 const LOCAL_YT_API_KEY = 'zion_youtube_api_key_v2';
 
 function readJsonStorage(key, fallback) {
@@ -162,11 +162,12 @@ export async function fetchAutoMixQueue() {
 
 /**
  * Résout l'identifiant vidéo YouTube intégrable d'un morceau (cache local -> API PHP/Vite).
+ * Avec `fresh: true`, ignore les caches/IDs figés et lance une 2e recherche vérifiée.
  */
-export async function resolveYouTubeTrack(track) {
-  if (!track || track.is_live) return null;
+export async function resolveYouTubeTrack(track, { fresh = false } = {}) {
+  if (!track || track.is_live || track.is_local_file) return null;
 
-  if (track.youtube_video_id) {
+  if (!fresh && track.youtube_video_id) {
     return {
       video_id: track.youtube_video_id,
       candidates: [track.youtube_video_id],
@@ -178,7 +179,7 @@ export async function resolveYouTubeTrack(track) {
     ? `dz:${track.deezer_id}`
     : `${(track.artiste || '').toLowerCase().trim()}::${(track.titre || '').toLowerCase().trim()}`;
   const localCache = readJsonStorage(LOCAL_YT_CACHE_KEY, {});
-  if (localCache[cacheKey]?.video_id) {
+  if (!fresh && localCache[cacheKey]?.video_id) {
     return localCache[cacheKey];
   }
 
@@ -192,9 +193,15 @@ export async function resolveYouTubeTrack(track) {
   if (track.deezer_id) {
     params.set('deezer_id', String(track.deezer_id));
   }
+  if (fresh) {
+    params.set('fresh', '1');
+  }
 
   const userApiKey = getStoredYouTubeApiKey();
-  const headers = userApiKey ? { 'X-YouTube-Api-Key': userApiKey } : {};
+  const isSecureOrLocal =
+    typeof window !== 'undefined' &&
+    (window.location.protocol === 'https:' || window.location.hostname === 'localhost');
+  const headers = userApiKey && isSecureOrLocal ? { 'X-YouTube-Api-Key': userApiKey } : {};
 
   try {
     const res = await fetchJson(`/api/resolve/youtube?${params.toString()}`, { headers });

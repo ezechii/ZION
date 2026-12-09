@@ -107,11 +107,43 @@ Objectif : rendre l'application installable sur smartphone et finaliser la docum
   - [x] `README.md` complet avec badges, architecture et captures d'écran.
   - [x] Dossier `docs/jira/` contenant la roadmap et le récapitulatif des sprints.
 
+### Sprint 5 : ZION V2, catalogue mondial infini et lecture intégrale Hi-Fi
+Objectif : supprimer les extraits de 30 secondes, ouvrir l'accueil sur tout le catalogue mondial et garantir la meilleure qualité audio possible sans blocage.
+
+#### ZION-10 : en-tête épuré et catalogue mondial Deezer en direct
+- Type : Story / Frontend | Epic : ZION-EPIC-4 | Priorité : P0 | Estimation : 5 Story Points
+- Critères d'acceptation :
+  - [x] Suppression du badge `Mode Aperçu · 15 morceaux`.
+  - [x] Recherche mondiale instantanée et exploration dynamique des tendances et genres Deezer.
+
+#### ZION-11 : résolveur YouTube PHP 8 / MySQL 8 et sauvegarde Sanctuaire
+- Type : Task / Backend | Epic : ZION-EPIC-3 | Priorité : P0 | Estimation : 5 Story Points
+- Critères d'acceptation :
+  - [x] Table `youtube_resolutions` et colonnes `deezer_id` / `youtube_video_id` (`03_v2_youtube_cache.sql`).
+  - [x] Endpoints `GET /api/resolve/youtube` et `POST /api/tracks/upsert-external` validés en CI.
+
+#### ZION-12 : moteur hybride YouTube IFrame intégral et radios FLAC
+- Type : Story / Frontend | Epic : ZION-EPIC-4 | Priorité : P0 | Estimation : 8 Story Points
+- Critères d'acceptation :
+  - [x] Lecture intégrale sur toute la durée réelle des titres, redirection automatique `127.0.0.1 -> localhost` et scoring studio.
+
+#### ZION-13 : expérience 100 % musique et persistance immédiate du Like
+- Type : Story / Frontend | Epic : ZION-EPIC-4 | Priorité : P1 | Estimation : 5 Story Points
+- Critères d'acceptation :
+  - [x] Suppression complète des options de clip vidéo au profit du focus audio.
+  - [x] Enregistrement direct dans `Réécouter · Sanctuaire` au clic sur `Like` (`Aimé`) et clé YouTube API optionnelle dans `⋮`.
+
+#### ZION-14 : moteur multi-sources anti-blocage, import FLAC/WAV et Auto-Mix V2
+- Type : Story / Frontend & Docs | Epic : ZION-EPIC-4 | Priorité : P1 | Estimation : 5 Story Points
+- Critères d'acceptation :
+  - [x] Vérification `/embed/` sur 2 passes, flux Audius 320 kbps prioritaire quand disponible et import local `.flac`/`.wav`.
+  - [x] File Auto-Mix V2 dynamique avec fondu sonore doux et mise à jour finale de `README.md`.
+
 ## Matrice d'avancement
 
 | Statut | Signification | Tickets associés |
 | :--- | :--- | :--- |
 | À faire (To Do) | Spécifié, prêt à être codé | *(Aucun)* |
 | En cours (In Progress) | En cours de développement | *(Aucun)* |
-| En revue (Code Review) | Pull Request ouverte, en attente de validation | *(Aucun)* |
-| Terminé (Done) | Mergé sur `main`, testé en CI | ZION-1, ZION-2, ZION-3, ZION-4, ZION-5, ZION-6, ZION-7, ZION-8, ZION-9 |
+| En revue (Code Review) | Pull Request ouverte, en attente de validation | ZION-14 |
+| Terminé (Done) | Mergé sur `main`, testé en CI | ZION-1 à ZION-13 |

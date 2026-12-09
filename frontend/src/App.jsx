@@ -10,9 +10,11 @@ import { fetchAutoMixQueue, loadInitialCatalog, searchCatalog } from './services
 import {
   enrichTrackMedia,
   fetchDeezerChart,
+  fetchDeezerRelatedTracks,
   normalizeText,
   searchDeezerCatalog,
 } from './services/enrichment';
+import { importLocalAudioFiles } from './services/localAudio';
 
 function mergeWorldWithSanctuary(worldList, sanctuaryList) {
   if (!worldList.length || !sanctuaryList.length) return worldList;
@@ -53,6 +55,7 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [currentTrack, setCurrentTrack] = useState(FALLBACK_TRACKS[0]);
+  const [autoMixActive, setAutoMixActive] = useState(false);
   const [volume, setVolume] = useState(74);
   const [eqPreset, setEqPreset] = useState('warm_jazz');
   const [viewMode, setViewMode] = useState(() => {
@@ -85,6 +88,7 @@ export function App() {
     queue,
     volume,
     eqPreset,
+    autoMixActive,
     onEnded: handleEnded,
     ytContainerId: 'zion-yt-player-frame',
   });
@@ -228,7 +232,31 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [viewMode, engine]);
 
+  // Extension dynamique de la file Auto-Mix V2 quand on approche de la fin
+  useEffect(() => {
+    if (!autoMixActive || !currentTrack || currentTrack.is_live || queue.length === 0) return undefined;
+    const idx = queue.findIndex((t) => t.id === currentTrack.id);
+    if (idx === -1 || idx < queue.length - 2) return undefined;
+
+    let cancelled = false;
+    fetchDeezerRelatedTracks(currentTrack, 12).then((related) => {
+      if (cancelled || related.length === 0) return;
+      setQueue((prev) => {
+        const seen = new Set(prev.map((t) => `${normalizeText(t.artiste)}::${normalizeText(t.titre)}`));
+        const extras = related.filter(
+          (r) => !seen.has(`${normalizeText(r.artiste)}::${normalizeText(r.titre)}`)
+        );
+        return extras.length > 0 ? [...prev, ...extras] : prev;
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [autoMixActive, currentTrack, queue]);
+
   const handlePlayTrack = (track, openPlayer = false, contextQueue = null) => {
+    setAutoMixActive(false);
     if (Array.isArray(contextQueue) && contextQueue.length > 0) {
       setQueue(contextQueue);
     } else if (!queue.some((item) => item.id === track.id)) {
@@ -246,21 +274,51 @@ export function App() {
     if (openPlayer) setViewMode('player');
   };
 
+  const handleImportLocalFiles = async (fileList) => {
+    const imported = await importLocalAudioFiles(fileList);
+    if (imported.length === 0) return;
+
+    setSanctuaryTracks((prev) => [...imported, ...prev]);
+    setQueue((prev) => [...imported, ...prev]);
+    setAutoMixActive(false);
+    setCurrentTrack(imported[0]);
+    engine.requestAutoPlay();
+    setViewMode('player');
+  };
+
   const handleStartAutoMix = async () => {
-    const ordered = await fetchAutoMixQueue();
-    const pool = ordered.length > 0 ? ordered : worldTracks;
-    if (pool.length > 0) {
-      const enriched = await Promise.all(
-        pool.map(async (t) => {
-          if (t.url_pochette && t.preview_url) return t;
-          const media = await enrichTrackMedia(t);
-          return media
-            ? { ...t, url_pochette: t.url_pochette || media.artworkUrl, preview_url: media.previewUrl || null }
-            : t;
-        })
-      );
-      setQueue(enriched);
-      setCurrentTrack(enriched[0]);
+    const seed =
+      currentTrack && !currentTrack.is_live && !currentTrack.is_local_file
+        ? currentTrack
+        : worldTracks[0] || sanctuaryTracks[0];
+
+    const [sanctuaryOrdered, relatedTracks] = await Promise.all([
+      fetchAutoMixQueue(),
+      seed ? fetchDeezerRelatedTracks(seed, 16) : Promise.resolve([]),
+    ]);
+
+    const rawPool = [
+      ...(seed ? [seed] : []),
+      ...relatedTracks,
+      ...sanctuaryOrdered,
+      ...worldTracks,
+    ];
+
+    const seen = new Set();
+    const deduped = [];
+    for (const item of rawPool) {
+      if (!item || item.is_live) continue;
+      const key = `${normalizeText(item.artiste)}::${normalizeText(item.titre)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      deduped.push(item);
+      if (deduped.length >= 24) break;
+    }
+
+    if (deduped.length > 0) {
+      setAutoMixActive(true);
+      setQueue(deduped);
+      setCurrentTrack(deduped[0]);
       engine.requestAutoPlay();
       setViewMode('player');
     }
@@ -327,6 +385,7 @@ export function App() {
             onSelectMood={setActiveMood}
             onStartAutoMix={handleStartAutoMix}
             onPlayTrack={handlePlayTrack}
+            onImportLocalFiles={handleImportLocalFiles}
           />
         ) : (
           <NowPlayingView

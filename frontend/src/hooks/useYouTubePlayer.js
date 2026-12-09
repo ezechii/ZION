@@ -345,6 +345,19 @@ export function useYouTubePlayer({ containerId, volume, onEnded }) {
     }
   }, []);
 
+  const setVolume = useCallback((val) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(val)));
+    volumeRef.current = clamped;
+    const player = playerRef.current;
+    if (player && readyRef.current && typeof player.setVolume === 'function') {
+      try {
+        player.setVolume(clamped);
+      } catch {
+        // Ignore transient state errors
+      }
+    }
+  }, []);
+
   return {
     isReady,
     isPlaying,
@@ -358,5 +371,6 @@ export function useYouTubePlayer({ containerId, volume, onEnded }) {
     pause,
     stop,
     seekTo,
+    setVolume,
   };
 }
