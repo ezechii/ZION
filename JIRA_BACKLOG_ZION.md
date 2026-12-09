@@ -145,5 +145,5 @@ Objectif : supprimer les extraits de 30 secondes, ouvrir l'accueil sur tout le c
 | :--- | :--- | :--- |
 | À faire (To Do) | Spécifié, prêt à être codé | *(Aucun)* |
 | En cours (In Progress) | En cours de développement | *(Aucun)* |
-| En revue (Code Review) | Pull Request ouverte, en attente de validation | ZION-14 |
-| Terminé (Done) | Mergé sur `main`, testé en CI | ZION-1 à ZION-13 |
+| En revue (Code Review) | Pull Request ouverte, en attente de validation | *(Aucun)* |
+| Terminé (Done) | Mergé sur `main`, testé en CI | ZION-1 à ZION-14 |

@@ -318,8 +318,15 @@ export function App() {
     if (deduped.length > 0) {
       setAutoMixActive(true);
       setQueue(deduped);
-      setCurrentTrack(deduped[0]);
-      engine.requestAutoPlay();
+      const nextFirst = deduped[0];
+      if (nextFirst.id === currentTrack?.id) {
+        if (!engine.isPlaying) {
+          engine.togglePlay();
+        }
+      } else {
+        setCurrentTrack(nextFirst);
+        engine.requestAutoPlay();
+      }
       setViewMode('player');
     }
   };

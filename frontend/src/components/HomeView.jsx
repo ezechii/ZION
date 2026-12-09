@@ -50,8 +50,9 @@ export function HomeView({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
-      className="min-h-screen w-full bg-black text-white px-4 sm:px-10 lg:px-14 pt-6 sm:pt-7 pb-44 md:pb-32"
+      className="min-h-screen w-full bg-black text-white px-4 sm:px-10 lg:px-14 2xl:px-20 pt-6 sm:pt-7 pb-44 md:pb-32"
     >
+      <div className="max-w-[2000px] mx-auto">
       {/* Top Bar épurée : barre de recherche mondiale SpatialFlow + avatar EZ */}
       <header className="w-full flex items-center justify-between gap-4 mb-9">
         <div className="flex-1 min-w-[240px] max-w-xl flex items-center gap-3 px-5 py-3 rounded-full bg-[#161412] border border-white/5 focus-within:border-white/20 transition">
@@ -158,7 +159,7 @@ export function HomeView({
           </div>
 
           {isWorldLoading && worldShowcase.length === 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3.5">
               {Array.from({ length: 6 }).map((_, idx) => (
                 <div
                   key={`sk-search-${idx}`}
@@ -171,7 +172,7 @@ export function HomeView({
               Aucun morceau trouvé dans le catalogue mondial pour « {trimmedQuery} ».
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3.5">
               {worldShowcase.map((track) => (
                 <button
                   key={track.id}
@@ -257,7 +258,7 @@ export function HomeView({
             </div>
 
             {isWorldLoading && worldShowcase.length === 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3.5">
                 {Array.from({ length: 6 }).map((_, idx) => (
                   <div
                     key={`sk-world-${idx}`}
@@ -270,7 +271,7 @@ export function HomeView({
                 Chargement du catalogue mondial indisponible sur ce réseau.
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3.5">
                 {worldShowcase.map((track) => (
                   <button
                     key={track.id}
@@ -343,7 +344,7 @@ export function HomeView({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-5">
             {sanctuaryCards.map((track) => (
               <button
                 key={`card-${track.id}`}
@@ -372,6 +373,7 @@ export function HomeView({
           </div>
         </section>
       )}
+      </div>
     </motion.div>
   );
 }

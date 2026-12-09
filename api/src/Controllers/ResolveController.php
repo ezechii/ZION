@@ -158,10 +158,17 @@ final class ResolveController
             $artist . ' ' . $title . ' official audio',
             $artist . ' ' . $title . ' lyrics audio',
         ];
+        $deadline = microtime(true) + 8.0;
 
         foreach ($queries as $searchTerm) {
+            if (microtime(true) >= $deadline || $scored !== []) {
+                break;
+            }
             $batchIds = $this->fetchYouTubeSearchIds($searchTerm);
             foreach ($batchIds as $vid) {
+                if (microtime(true) >= $deadline || count($scored) >= 3) {
+                    break;
+                }
                 if (isset($seenIds[$vid])) {
                     continue;
                 }
@@ -180,10 +187,6 @@ final class ResolveController
                 $mAuthor = self::normalizeAscii((string) ($meta['author_name'] ?? ''));
                 $score = self::scoreCandidate($mTitle, $mAuthor, $normTitle, $normArtist, $titleTokens, $artistTokens);
                 $scored[] = ['id' => $vid, 'score' => $score];
-            }
-
-            if ($scored !== []) {
-                break;
             }
         }
 

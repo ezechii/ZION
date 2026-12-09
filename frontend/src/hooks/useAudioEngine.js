@@ -75,6 +75,11 @@ export function useAudioEngine({
   const resolvedTrackKeyRef = useRef(null);
   const resolveReqIdRef = useRef(0);
   const freshRetriedForTrackRef = useRef(null);
+  const eqPresetRef = useRef(eqPreset);
+  eqPresetRef.current = eqPreset;
+  const audiusStreamUrlRef = useRef(null);
+  const pendingYtCandidatesRef = useRef([]);
+  const ytLoadCandidatesRef = useRef(null);
 
   const [html5IsPlaying, setHtml5IsPlaying] = useState(false);
   const [html5IsBuffering, setHtml5IsBuffering] = useState(false);
@@ -142,6 +147,8 @@ export function useAudioEngine({
 
   // Réapplique le volume lissé (fondu Auto-Mix) sur les deux moteurs
   useYouTubePlayerVolumeSync(ytProbeHook, !useHtml5Engine, effectiveVolume);
+  audiusStreamUrlRef.current = audiusStreamUrl;
+  ytLoadCandidatesRef.current = ytLoadCandidates;
 
   const ensureWebAudio = useCallback(
     (audioEl) => {
@@ -179,7 +186,7 @@ export function useAudioEngine({
         analyserRef.current = analyser;
         filtersRef.current = { low, mid, high };
 
-        const preset = EQ_PRESETS[eqPreset] || EQ_PRESETS.warm_jazz;
+        const preset = EQ_PRESETS[eqPresetRef.current] || EQ_PRESETS.warm_jazz;
         low.gain.value = preset.low;
         mid.gain.value = preset.mid;
         high.gain.value = preset.high;
@@ -187,7 +194,7 @@ export function useAudioEngine({
         // Fallback lecture native si AudioContext bloqué
       }
     },
-    [eqPreset]
+    []
   );
 
   const startHtml5Playback = useCallback(async () => {
@@ -239,6 +246,12 @@ export function useAudioEngine({
     const handleError = () => {
       setHtml5IsBuffering(false);
       setHtml5IsPlaying(false);
+      if (audiusStreamUrlRef.current && pendingYtCandidatesRef.current.length > 0 && ytLoadCandidatesRef.current) {
+        setAudiusStreamUrl(null);
+        setHtml5Error(null);
+        ytLoadCandidatesRef.current(pendingYtCandidatesRef.current, true);
+        return;
+      }
       if (el.getAttribute('src')) {
         setHtml5Error('Flux audio indisponible sur ce réseau.');
       }
@@ -290,6 +303,7 @@ export function useAudioEngine({
       resolveReqIdRef.current += 1;
       resolvedTrackKeyRef.current = null;
       freshRetriedForTrackRef.current = null;
+      pendingYtCandidatesRef.current = [];
       setResolvingSource(false);
       setResolveError(null);
       setAudiusStreamUrl(null);
@@ -353,6 +367,7 @@ export function useAudioEngine({
     const autoPlayRequested = shouldAutoPlayRef.current;
     shouldAutoPlayRef.current = false;
 
+    pendingYtCandidatesRef.current = [];
     setResolveError(null);
     setAudiusStreamUrl(null);
     setUsingPreviewFallback(false);
@@ -366,7 +381,7 @@ export function useAudioEngine({
       youtube_video_id: trackYoutubeId,
     };
 
-    const activateHtml5Stream = (url, isFallbackPreview = false) => {
+    const activateHtml5Stream = (url, isFallbackPreview = false, autoPlayFlag = false) => {
       if (!el || !url) return false;
       ytStop();
       setAudiusStreamUrl(isFallbackPreview ? null : url);
@@ -376,8 +391,7 @@ export function useAudioEngine({
       el.crossOrigin = 'anonymous';
       el.src = url;
       el.load();
-      if (autoPlayRequested || shouldAutoPlayRef.current) {
-        shouldAutoPlayRef.current = false;
+      if (autoPlayFlag) {
         startHtml5Playback();
       }
       return true;
@@ -391,23 +405,24 @@ export function useAudioEngine({
         const shouldPlayNow = autoPlayRequested || shouldAutoPlayRef.current;
         shouldAutoPlayRef.current = false;
 
-        // Priorité Hi-Fi : si le morceau studio exact existe sur Audius 320 kbps, on l'utilise en HTML5 + EQ
-        if (audiusMatch?.streamUrl && el) {
-          activateHtml5Stream(audiusMatch.streamUrl, false);
-          return;
-        }
-
         const candidates = ytResolved?.candidates?.length
           ? ytResolved.candidates
           : ytResolved?.video_id
             ? [ytResolved.video_id]
             : [];
+        pendingYtCandidatesRef.current = candidates;
+
+        // Priorité Hi-Fi : si le morceau studio exact existe sur Audius 320 kbps, on l'utilise en HTML5 + EQ
+        if (audiusMatch?.streamUrl && el) {
+          activateHtml5Stream(audiusMatch.streamUrl, false, shouldPlayNow);
+          return;
+        }
 
         if (candidates.length === 0) {
           resolvedTrackKeyRef.current = null;
           ytStop();
           const previewUrl = trackRef.current?.preview_url || null;
-          if (!activateHtml5Stream(previewUrl, true)) {
+          if (!activateHtml5Stream(previewUrl, true, shouldPlayNow)) {
             setResolveError('Impossible de résoudre le flux intégral pour ce morceau.');
           }
           return;
@@ -420,8 +435,10 @@ export function useAudioEngine({
         resolvedTrackKeyRef.current = null;
         setResolvingSource(false);
         ytStop();
+        const shouldPlayNow = autoPlayRequested || shouldAutoPlayRef.current;
+        shouldAutoPlayRef.current = false;
         const previewUrl = trackRef.current?.preview_url || null;
-        if (!activateHtml5Stream(previewUrl, true)) {
+        if (!activateHtml5Stream(previewUrl, true, shouldPlayNow)) {
           setResolveError('Erreur lors de la résolution du flux intégral.');
         }
       });

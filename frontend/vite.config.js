@@ -82,19 +82,23 @@ async function checkEmbedPlayableInNode(id) {
 }
 
 async function fetchSearchIdsInNode(searchTerm) {
-  const q = encodeURIComponent(searchTerm);
-  const res = await fetch(`https://www.youtube.com/results?search_query=${q}&sp=EgIQAQ%253D%253D`, {
-    headers: {
-      'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36',
-      'Accept-Language': 'fr-FR,fr;q=0.9,en;q=0.8',
-      Cookie: 'CONSENT=YES+cb.20210328-17-p0.en+FX+999',
-    },
-    signal: AbortSignal.timeout(4000),
-  });
-  if (!res.ok) return [];
-  const html = await res.text();
-  return [...new Set([...html.matchAll(/"videoId":"([a-zA-Z0-9_-]{11})"/g)].map((m) => m[1]))].slice(0, 8);
+  try {
+    const q = encodeURIComponent(searchTerm);
+    const res = await fetch(`https://www.youtube.com/results?search_query=${q}&sp=EgIQAQ%253D%253D`, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36',
+        'Accept-Language': 'fr-FR,fr;q=0.9,en;q=0.8',
+        Cookie: 'CONSENT=YES+cb.20210328-17-p0.en+FX+999',
+      },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return [];
+    const html = await res.text();
+    return [...new Set([...html.matchAll(/"videoId":"([a-zA-Z0-9_-]{11})"/g)].map((m) => m[1]))].slice(0, 8);
+  } catch {
+    return [];
+  }
 }
 
 async function resolveYouTubeInNode(artist, title, apiKey = '', deezerId = '', fresh = false) {
