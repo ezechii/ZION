@@ -139,6 +139,12 @@ Objectif : supprimer les extraits de 30 secondes, ouvrir l'accueil sur tout le c
   - [x] Vérification `/embed/` sur 2 passes, flux Audius 320 kbps prioritaire quand disponible et import local `.flac`/`.wav`.
   - [x] File Auto-Mix V2 dynamique avec fondu sonore doux et mise à jour finale de `README.md`.
 
+#### ZION-15 : pages Artiste & Album, mode pochette seule et barres iTunes
+- Type : Story / Frontend | Epic : ZION-EPIC-4 | Priorité : P1 | Estimation : 5 Story Points
+- Critères d'acceptation :
+  - [x] Pages dédiées Artiste (portrait, titres populaires, discographie) et Album (pochette, liste ordonnée des morceaux, lecture séquentielle et aléatoire).
+  - [x] Mode **Pochette seule** activable en plein écran (`NowPlayingView`) et barres de progression/volume translucides façon Apple Music / iTunes.
+
 ## Matrice d'avancement
 
 | Statut | Signification | Tickets associés |
@@ -146,4 +152,4 @@ Objectif : supprimer les extraits de 30 secondes, ouvrir l'accueil sur tout le c
 | À faire (To Do) | Spécifié, prêt à être codé | *(Aucun)* |
 | En cours (In Progress) | En cours de développement | *(Aucun)* |
 | En revue (Code Review) | Pull Request ouverte, en attente de validation | *(Aucun)* |
-| Terminé (Done) | Mergé sur `main`, testé en CI | ZION-1 à ZION-14 |
+| Terminé (Done) | Mergé sur `main`, testé en CI | ZION-1 à ZION-15 |

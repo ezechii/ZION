@@ -8,6 +8,8 @@ import {
   Minimize2,
   MoreVertical,
   Music2,
+  PanelRightClose,
+  PanelRightOpen,
   Pause,
   Play,
   Repeat,
@@ -45,6 +47,8 @@ export function NowPlayingView({
   onNext,
   onMinimize,
   onSelectTrack,
+  onOpenArtist,
+  onOpenAlbum,
   isFluid,
   onToggleFluid,
   onRatingSaved,
@@ -53,11 +57,30 @@ export function NowPlayingView({
   const [savingLike, setSavingLike] = useState(false);
   const [openSheet, setOpenSheet] = useState(null);
   const [ambientTab, setAmbientTab] = useState('lyrics');
+  const [coverOnlyMode, setCoverOnlyMode] = useState(() => {
+    try {
+      return window.localStorage.getItem('zion_cover_only_mode') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [lyricsState, setLyricsState] = useState({ loading: false, status: 'idle', synced: [], plain: null });
   const [isFullscreen, setIsFullscreen] = useState(false);
   const likeReqSeqRef = useRef(0);
   const trackMetaRef = useRef(track);
   trackMetaRef.current = track;
+
+  const toggleCoverOnlyMode = () => {
+    setCoverOnlyMode((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('zion_cover_only_mode', next ? 'true' : 'false');
+      } catch {
+        // Ignoré si stockage restreint
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     setLiked(Boolean(track.coup_de_coeur));
@@ -124,7 +147,7 @@ export function NowPlayingView({
   const effectiveDuration = duration > 0 ? duration : track.duree_secondes || 30;
   const progressPct = track.is_live
     ? 100
-    : Math.min(100, Math.round((currentTime / effectiveDuration) * 100));
+    : Math.max(0, Math.min(100, (currentTime / effectiveDuration) * 100));
   const remainingSeconds = Math.max(0, effectiveDuration - currentTime);
 
   const activeLyricIndex = lyricsState.synced.reduce(
@@ -209,6 +232,17 @@ export function NowPlayingView({
         <div className="flex items-center gap-2">
           <button
             type="button"
+            onClick={toggleCoverOnlyMode}
+            aria-pressed={coverOnlyMode}
+            aria-label={coverOnlyMode ? 'Afficher paroles et file' : 'Mode pochette seule'}
+            title={coverOnlyMode ? 'Afficher paroles et file' : 'Mode pochette seule'}
+            className="hidden xl:flex h-10 px-3.5 rounded-full zion-pill items-center gap-2 text-xs font-semibold"
+          >
+            {coverOnlyMode ? <PanelRightOpen className="w-4 h-4" /> : <PanelRightClose className="w-4 h-4" />}
+            <span>{coverOnlyMode ? 'Paroles & File' : 'Pochette seule'}</span>
+          </button>
+          <button
+            type="button"
             onClick={toggleBrowserFullscreen}
             aria-label="Basculer le plein écran"
             className="w-10 h-10 rounded-full zion-pill flex items-center justify-center"
@@ -226,35 +260,104 @@ export function NowPlayingView({
         </div>
       </header>
 
-      {/* Main Stage: Centered on mobile/tablet, Cinema Split Layout on XL / 2K QHD */}
+      {/* Main Stage: Centered Cover-Only Mode or Cinema Split Layout on XL / 2K QHD */}
       <main className="relative z-10 flex-1 min-h-0 w-full flex items-center justify-center px-6 sm:px-10 xl:px-14 2xl:px-24 pb-6 xl:pb-10 2xl:pb-14">
-        <div className="w-full max-w-[740px] xl:max-w-[1440px] 2xl:max-w-[1720px] flex flex-col justify-center gap-6 xl:gap-8 2xl:gap-12">
-          {/* Upper Stage: Cover Left + Editorial Info & Ambient Panel Right on XL/2K */}
-          <div className="flex flex-col items-center xl:grid xl:grid-cols-[auto_minmax(0,1fr)] xl:items-center xl:gap-14 2xl:gap-20">
+        <div
+          className={
+            coverOnlyMode
+              ? 'w-full max-w-[740px] xl:max-w-[920px] 2xl:max-w-[1120px] flex flex-col justify-center gap-6 2xl:gap-8'
+              : 'w-full max-w-[740px] xl:max-w-[1440px] 2xl:max-w-[1720px] flex flex-col justify-center gap-6 xl:gap-8 2xl:gap-12'
+          }
+        >
+          {/* Upper Stage */}
+          <div
+            className={
+              coverOnlyMode
+                ? 'flex flex-col items-center gap-6 2xl:gap-7'
+                : 'flex flex-col items-center xl:grid xl:grid-cols-[auto_minmax(0,1fr)] xl:items-center xl:gap-14 2xl:gap-20'
+            }
+          >
             <motion.div
               key={track.id}
               initial={{ opacity: 0, scale: 0.94 }}
               animate={{ opacity: 1, scale: isPlaying ? 1 : 0.965 }}
               transition={{ type: 'spring', stiffness: 260, damping: 24 }}
-              className="zion-cover-shadow rounded-[28px] xl:rounded-[34px] overflow-hidden shrink-0 w-[clamp(260px,40vh,400px)] h-[clamp(260px,40vh,400px)] xl:w-[clamp(340px,47vh,470px)] xl:h-[clamp(340px,47vh,470px)] 2xl:w-[clamp(440px,46vh,600px)] 2xl:h-[clamp(440px,46vh,600px)]"
+              className={`zion-cover-shadow rounded-[28px] xl:rounded-[34px] overflow-hidden shrink-0 ${
+                coverOnlyMode
+                  ? 'w-[clamp(260px,40vh,400px)] h-[clamp(260px,40vh,400px)] xl:w-[clamp(360px,47vh,480px)] xl:h-[clamp(360px,47vh,480px)] 2xl:w-[clamp(440px,48vh,620px)] 2xl:h-[clamp(440px,48vh,620px)]'
+                  : 'w-[clamp(260px,40vh,400px)] h-[clamp(260px,40vh,400px)] xl:w-[clamp(340px,47vh,470px)] xl:h-[clamp(340px,47vh,470px)] 2xl:w-[clamp(440px,46vh,600px)] 2xl:h-[clamp(440px,46vh,600px)]'
+              }`}
             >
               <AlbumArtwork track={track} size="hero" className="w-full h-full" />
             </motion.div>
 
-            {/* Right Editorial Column */}
-            <div className="w-full min-w-0 flex flex-col items-center xl:items-start gap-5 2xl:gap-7">
-              <div className="w-full flex flex-col md:flex-row xl:flex-col md:items-end xl:items-start justify-between gap-4 2xl:gap-5">
+            {/* Editorial Metadata & Optional Ambient Card */}
+            <div
+              className={`w-full min-w-0 flex flex-col gap-5 2xl:gap-7 ${
+                coverOnlyMode ? 'items-center' : 'items-center xl:items-start'
+              }`}
+            >
+              <div
+                className={`w-full flex flex-col gap-4 2xl:gap-5 ${
+                  coverOnlyMode
+                    ? 'md:flex-row md:items-end justify-between'
+                    : 'md:flex-row xl:flex-col md:items-end xl:items-start justify-between'
+                }`}
+              >
                 <div className="text-center md:text-left min-w-0 w-full">
-                  <h1 className="zion-title text-3xl sm:text-4xl xl:text-5xl 2xl:text-[3.75rem] text-white leading-[1.06] truncate">
+                  <h1
+                    className={`zion-title text-white leading-[1.06] truncate ${
+                      coverOnlyMode
+                        ? 'text-3xl sm:text-4xl 2xl:text-5xl'
+                        : 'text-3xl sm:text-4xl xl:text-5xl 2xl:text-[3.75rem]'
+                    }`}
+                  >
                     {track.titre}
                   </h1>
-                  <p className="text-base sm:text-lg 2xl:text-xl text-white/75 font-medium mt-1.5 2xl:mt-2 truncate">
-                    {track.artiste}
-                    {track.album ? ` · ${track.album}` : ''}
+                  <p className="text-base sm:text-lg 2xl:text-xl text-white/75 font-medium mt-1.5 2xl:mt-2 truncate flex flex-wrap items-center justify-center md:justify-start gap-x-1.5">
+                    {!track.is_live && !track.is_local_file && onOpenArtist ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenArtist({ id: track.deezer_artist_id, name: track.artiste })}
+                        className="hover:text-white hover:underline underline-offset-4 transition truncate"
+                      >
+                        {track.artiste}
+                      </button>
+                    ) : (
+                      <span>{track.artiste}</span>
+                    )}
+                    {track.album && (
+                      <>
+                        <span>·</span>
+                        {!track.is_live && !track.is_local_file && onOpenAlbum ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenAlbum({
+                                id: track.deezer_album_id,
+                                title: track.album,
+                                artist: track.artiste,
+                                artist_id: track.deezer_artist_id,
+                                cover: track.url_pochette,
+                              })
+                            }
+                            className="hover:text-white hover:underline underline-offset-4 transition truncate"
+                          >
+                            {track.album}
+                          </button>
+                        ) : (
+                          <span className="truncate">{track.album}</span>
+                        )}
+                      </>
+                    )}
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-center md:justify-end xl:justify-start gap-2 2xl:gap-2.5 shrink-0">
+                <div
+                  className={`flex flex-wrap items-center justify-center md:justify-end gap-2 2xl:gap-2.5 shrink-0 ${
+                    coverOnlyMode ? '' : 'xl:justify-start'
+                  }`}
+                >
                   <button
                     type="button"
                     onClick={handleToggleLike}
@@ -298,7 +401,8 @@ export function NowPlayingView({
                 </div>
               </div>
 
-              {/* Cinema Split Ambient Card (Desktop XL / 2K QHD only) */}
+              {/* Cinema Split Ambient Card (Desktop XL / 2K QHD when Cover-Only is off) */}
+              {!coverOnlyMode && (
               <div className="hidden xl:flex flex-col w-full rounded-[28px] bg-white/[0.06] backdrop-blur-2xl border border-white/[0.09] p-5 2xl:p-7">
                 <div className="flex items-center justify-between gap-3">
                   <div className="inline-flex items-center gap-1 p-1 rounded-full bg-black/25 border border-white/10">
@@ -405,23 +509,33 @@ export function NowPlayingView({
                   )}
                 </div>
               </div>
+              )}
             </div>
           </div>
 
-          {/* Bottom Dock: Sleek Full-Width Scrubbing Bar + Visualizer + Transport */}
+          {/* Bottom Dock: Apple Music / iTunes Translucent Progress & Transport */}
           <div className="w-full flex flex-col gap-4 2xl:gap-5">
             <div className="w-full">
-              <input
-                type="range"
-                min="0"
-                max="100"
-                value={progressPct}
-                disabled={Boolean(track.is_live)}
-                onChange={(e) => onSeekPercent(Number(e.target.value))}
-                aria-label="Progression du morceau"
-                className="w-full h-1.5 2xl:h-2 accent-white cursor-pointer disabled:opacity-60"
-              />
-              <div className="flex items-center justify-between mt-2 text-[11px] 2xl:text-xs font-mono font-semibold text-white/75">
+              <div className="group relative w-full h-6 flex items-center">
+                <div className="w-full h-[6px] group-hover:h-[10px] rounded-full bg-white/20 backdrop-blur-md overflow-hidden transition-all duration-200">
+                  <div
+                    className="h-full rounded-full bg-white/75 group-hover:bg-white/95 transition-[width,background-color] duration-150"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  value={progressPct}
+                  disabled={Boolean(track.is_live)}
+                  onChange={(e) => onSeekPercent(Number(e.target.value))}
+                  aria-label="Progression du morceau"
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-default"
+                />
+              </div>
+              <div className="flex items-center justify-between mt-1.5 text-[11px] 2xl:text-xs font-mono font-semibold text-white/75">
                 <span>{track.is_live ? 'LIVE' : formatDuration(currentTime)}</span>
 
                 <div className="flex items-center gap-2.5">
@@ -507,18 +621,26 @@ export function NowPlayingView({
                 </button>
               </div>
 
-              {/* Right: Desktop Volume (hidden on touch phones) */}
+              {/* Right: Desktop Translucent Volume Bar */}
               <div className="hidden sm:flex items-center justify-end gap-2.5">
                 <Volume2 className="w-4 h-4 2xl:w-5 2xl:h-5 text-white/75 shrink-0" />
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  value={volume}
-                  onChange={(e) => onChangeVolume(Number(e.target.value))}
-                  aria-label="Volume"
-                  className="w-24 xl:w-32 2xl:w-40 h-1 2xl:h-1.5 accent-white cursor-pointer"
-                />
+                <div className="group relative w-24 xl:w-32 2xl:w-40 h-5 flex items-center">
+                  <div className="w-full h-[5px] group-hover:h-[8px] rounded-full bg-white/20 backdrop-blur-md overflow-hidden transition-all duration-200">
+                    <div
+                      className="h-full rounded-full bg-white/75 group-hover:bg-white/95 transition-[width,background-color] duration-150"
+                      style={{ width: `${Math.max(0, Math.min(100, Number(volume) || 0))}%` }}
+                    />
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    value={volume}
+                    onChange={(e) => onChangeVolume(Number(e.target.value))}
+                    aria-label="Volume"
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  />
+                </div>
               </div>
             </div>
           </div>

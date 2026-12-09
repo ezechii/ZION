@@ -190,6 +190,7 @@ export function normalizeDeezerTrack(item, genreLabel = null) {
     id: `dz_${dzId}`,
     deezer_id: dzId,
     deezer_artist_id: item.artist?.id ? Number(item.artist.id) : null,
+    deezer_album_id: item.album?.id ? Number(item.album.id) : null,
     deezer_url: item.link || `https://www.deezer.com/track/${dzId}`,
     titre: item.title_short || item.title || 'Titre sans nom',
     artiste: item.artist?.name || 'Artiste inconnu',
@@ -395,6 +396,7 @@ async function lookupDeezer(track) {
   return {
     deezerId: best.id ? Number(best.id) : null,
     deezerArtistId: best.artist?.id ? Number(best.artist.id) : null,
+    deezerAlbumId: best.album?.id ? Number(best.album.id) : null,
     deezerUrl: best.link || (best.id ? `https://www.deezer.com/track/${best.id}` : null),
     artworkUrl: best.album?.cover_xl || best.album?.cover_big || null,
     previewUrl: best.preview || null,
@@ -447,6 +449,7 @@ export async function enrichTrackMedia(track) {
     result = {
       deezerId: result?.deezerId || null,
       deezerArtistId: result?.deezerArtistId || null,
+      deezerAlbumId: result?.deezerAlbumId || null,
       deezerUrl: result?.deezerUrl || null,
       artworkUrl: result?.artworkUrl || fallback?.artworkUrl || null,
       previewUrl: result?.previewUrl || fallback?.previewUrl || null,
@@ -582,4 +585,231 @@ export async function fetchLyrics(track) {
   } catch {
     return { status: 'error', synced: [], plain: null };
   }
+}
+
+function normalizeDeezerArtist(item) {
+  if (!item || !item.id) return null;
+  return {
+    id: Number(item.id),
+    name: item.name || 'Artiste inconnu',
+    picture: item.picture_xl || item.picture_big || item.picture_medium || null,
+    nb_fan: Number(item.nb_fan) || 0,
+    nb_album: Number(item.nb_album) || 0,
+  };
+}
+
+function normalizeDeezerAlbumCard(item, fallbackArtistName = null, fallbackArtistId = null) {
+  if (!item || !item.id) return null;
+  const year = item.release_date ? Number(String(item.release_date).slice(0, 4)) : null;
+  return {
+    id: Number(item.id),
+    title: item.title || 'Album sans titre',
+    cover: item.cover_xl || item.cover_big || item.cover_medium || null,
+    artist_id: item.artist?.id ? Number(item.artist.id) : fallbackArtistId,
+    artist_name: item.artist?.name || fallbackArtistName || 'Artiste',
+    release_date: item.release_date || null,
+    annee: Number.isFinite(year) && year > 0 ? year : null,
+    nb_tracks: Number(item.nb_tracks) || 0,
+    record_type: item.record_type || 'album',
+  };
+}
+
+/**
+ * Recherche des artistes sur Deezer.
+ */
+export async function searchDeezerArtists(query, limit = 6) {
+  const clean = (query || '').trim();
+  if (!clean) return [];
+
+  const cacheKey = `artists::${clean.toLowerCase()}::${limit}`;
+  if (catalogCache.has(cacheKey)) {
+    return catalogCache.get(cacheKey);
+  }
+
+  const payload = await fetchDeezerEndpoint('search/artist', { q: clean, limit });
+  const list = (payload?.data || []).map(normalizeDeezerArtist).filter(Boolean);
+  if (list.length > 0) {
+    catalogCache.set(cacheKey, list);
+  }
+  return list;
+}
+
+/**
+ * Recherche des albums sur Deezer.
+ */
+export async function searchDeezerAlbums(query, limit = 8) {
+  const clean = (query || '').trim();
+  if (!clean) return [];
+
+  const cacheKey = `albums::${clean.toLowerCase()}::${limit}`;
+  if (catalogCache.has(cacheKey)) {
+    return catalogCache.get(cacheKey);
+  }
+
+  const payload = await fetchDeezerEndpoint('search/album', { q: clean, limit });
+  const list = (payload?.data || []).map((a) => normalizeDeezerAlbumCard(a)).filter(Boolean);
+  if (list.length > 0) {
+    catalogCache.set(cacheKey, list);
+  }
+  return list;
+}
+
+/**
+ * Charge la fiche complète d'un artiste (profil, titres populaires et discographie).
+ */
+export async function fetchDeezerArtistPage(artistRef) {
+  const refObj = typeof artistRef === 'string' ? { name: artistRef } : artistRef || {};
+  let artistId = refObj.id ? Number(refObj.id) : null;
+  const artistName = (refObj.name || '').trim();
+
+  if (!artistId && artistName) {
+    const matches = await searchDeezerArtists(artistName, 5);
+    const normExp = normalizeText(artistName);
+    const exact = matches.find((a) => normalizeText(a.name) === normExp) || matches[0];
+    artistId = exact?.id || null;
+  }
+
+  if (!artistId) {
+    return { artist: artistName ? { id: null, name: artistName, picture: null, nb_fan: 0, nb_album: 0 } : null, topTracks: [], albums: [] };
+  }
+
+  const cacheKey = `artist_page::${artistId}`;
+  if (catalogCache.has(cacheKey)) {
+    return catalogCache.get(cacheKey);
+  }
+
+  const [profileRaw, topRaw, albumsRaw] = await Promise.all([
+    fetchDeezerEndpoint(`artist/${artistId}`),
+    fetchDeezerEndpoint(`artist/${artistId}/top`, { limit: 15 }),
+    fetchDeezerEndpoint(`artist/${artistId}/albums`, { limit: 40 }),
+  ]);
+
+  const artist = normalizeDeezerArtist(profileRaw) || {
+    id: artistId,
+    name: artistName || 'Artiste',
+    picture: refObj.picture || null,
+    nb_fan: 0,
+    nb_album: 0,
+  };
+
+  const topTracks = dedupeCatalogTracks(
+    (topRaw?.data || []).map((item) => normalizeDeezerTrack(item)).filter(Boolean)
+  );
+
+  const albumMap = new Map();
+  for (const rawAlbum of albumsRaw?.data || []) {
+    const normTitle = normalizeText(rawAlbum?.title);
+    if (!normTitle) continue;
+    const mapped = normalizeDeezerAlbumCard(rawAlbum, artist.name, artist.id);
+    if (!mapped) continue;
+    const prev = albumMap.get(normTitle);
+    if (!prev || (prev.record_type === 'single' && mapped.record_type !== 'single')) {
+      albumMap.set(normTitle, mapped);
+    }
+  }
+
+  const albums = Array.from(albumMap.values()).sort((a, b) => {
+    const dateA = a.release_date || `${a.annee || 0}-00-00`;
+    const dateB = b.release_date || `${b.annee || 0}-00-00`;
+    return dateB.localeCompare(dateA);
+  });
+
+  const result = { artist, topTracks, albums };
+  if (topTracks.length > 0 || albums.length > 0) {
+    catalogCache.set(cacheKey, result);
+  }
+  return result;
+}
+
+/**
+ * Charge un album complet Deezer et toute sa liste ordonnée de morceaux.
+ */
+export async function fetchDeezerAlbumPage(albumRef) {
+  const refObj = albumRef || {};
+  let albumId = refObj.id ? Number(refObj.id) : null;
+  const title = (refObj.title || '').trim();
+  const artist = (refObj.artist || refObj.artist_name || '').trim();
+
+  if (!albumId && title) {
+    const queries = artist ? [`${artist} ${title}`, title] : [title];
+    for (const q of queries) {
+      const matches = await searchDeezerAlbums(q, 6);
+      if (matches.length > 0) {
+        const normTitle = normalizeText(title);
+        const normArtist = normalizeText(artist);
+        const exact =
+          matches.find(
+            (m) =>
+              normalizeText(m.title) === normTitle &&
+              (!normArtist || normalizeText(m.artist_name).includes(normArtist))
+          ) ||
+          matches.find((m) => normalizeText(m.title).includes(normTitle)) ||
+          matches[0];
+        if (exact?.id) {
+          albumId = exact.id;
+          break;
+        }
+      }
+    }
+  }
+
+  if (!albumId) {
+    return { album: null, tracks: [] };
+  }
+
+  const cacheKey = `album_page::${albumId}`;
+  if (catalogCache.has(cacheKey)) {
+    return catalogCache.get(cacheKey);
+  }
+
+  const albumRaw = await fetchDeezerEndpoint(`album/${albumId}`);
+  if (!albumRaw || !albumRaw.id) {
+    return { album: null, tracks: [] };
+  }
+
+  let rawTracks = albumRaw.tracks?.data || [];
+  if (rawTracks.length < (Number(albumRaw.nb_tracks) || 0)) {
+    const fullTracksPayload = await fetchDeezerEndpoint(`album/${albumId}/tracks`, { limit: 100 });
+    if (Array.isArray(fullTracksPayload?.data) && fullTracksPayload.data.length > rawTracks.length) {
+      rawTracks = fullTracksPayload.data;
+    }
+  }
+
+  const album = normalizeDeezerAlbumCard(albumRaw);
+  const genreLabel = albumRaw.genres?.data?.[0]?.name || null;
+
+  const tracks = rawTracks
+    .map((item, idx) => {
+      const normalized = normalizeDeezerTrack(
+        {
+          ...item,
+          album: item.album?.id
+            ? item.album
+            : {
+                id: albumRaw.id,
+                title: albumRaw.title,
+                cover_xl: albumRaw.cover_xl,
+                cover_big: albumRaw.cover_big,
+                cover_medium: albumRaw.cover_medium,
+              },
+          artist: item.artist?.id ? item.artist : albumRaw.artist,
+        },
+        genreLabel
+      );
+      if (!normalized) return null;
+      return {
+        ...normalized,
+        track_position: Number(item.track_position) || idx + 1,
+        annee: album?.annee || normalized.annee,
+        deezer_album_id: album.id,
+        url_pochette: normalized.url_pochette || album.cover,
+      };
+    })
+    .filter(Boolean);
+
+  const result = { album, tracks };
+  if (tracks.length > 0) {
+    catalogCache.set(cacheKey, result);
+  }
+  return result;
 }
