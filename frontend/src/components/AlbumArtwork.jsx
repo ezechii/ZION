@@ -7,7 +7,8 @@ export function AlbumArtwork({ track, size = 'md', className = '' }) {
     return (
       <img
         src={track.url_pochette}
-        alt={`${track.titre} — ${track.artiste}`}
+        crossOrigin="anonymous"
+        alt={`${track.titre} (${track.artiste})`}
         className={`object-cover select-none ${className}`}
       />
     );

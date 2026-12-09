@@ -1,45 +1,54 @@
-# 🦁 ZION — The Sanctuary of Sound & Peace
+# ZION
 
 [![CI](https://github.com/ezechii/ZION/actions/workflows/ci.yml/badge.svg)](https://github.com/ezechii/ZION/actions/workflows/ci.yml)
-![Status](https://img.shields.io/badge/Status-Sprint%201%20%E2%80%94%20Fondations-orange)
 ![Docker](https://img.shields.io/badge/Docker-Compose-blue?logo=docker)
-![PHP](https://img.shields.io/badge/PHP-8.3%20%2F%20POO-777BB4?logo=php)
-![SQL](https://img.shields.io/badge/Database-MySQL%208.0-4479A1?logo=mysql)
-![PWA](https://img.shields.io/badge/Frontend-Web%20%26%20PWA-5A0FC8)
-![Agile](https://img.shields.io/badge/Project%20Management-GitHub%20Projects-181717?logo=github)
+![PHP](https://img.shields.io/badge/PHP-8.3-777BB4?logo=php)
+![SQL](https://img.shields.io/badge/MySQL-8.0-4479A1?logo=mysql)
+![Frontend](https://img.shields.io/badge/React-Vite%20%2B%20Tailwind-5A0FC8)
 
-> *"A safeplace to explore, rate, and reconnect through sound."*
+ZION est une application web (PC plein écran et mobile PWA) pensée pour découvrir de la musique au calme, écouter des radios FLAC en direct et tenir un carnet d'écoute personnel. Elle s'inspire de l'interface épurée de SpatialFlow (accueil noir OLED, lecteur plein écran dont les couleurs suivent la pochette). Chaque morceau peut être noté sur 10 par demi-points, associé à des ambiances et accompagné d'une courte note d'écoute.
 
-**ZION** est une application multiplateforme (Web Desktop & Mobile PWA) conçue comme un havre de paix personnel pour les passionnés de musique et d'arts visuels. Inspirée de la fluidité et du minimalisme de *Spatial Flow* et des valeurs d'élévation et d'harmonie rastafari, elle permet de consigner ses découvertes musicales, de les noter sur une échelle exigeante de 10 points et de capturer les ambiances spirituelles et émotionnelles qui leur sont associées.
-
----
-
-## 🏛️ Architecture Technique & Polyglotte
-
-Le projet adopte les standards d'ingénierie logicielle les plus rigoureux :
+## Architecture du dépôt
 
 ```text
 Zion/
-├── docker/                        # Conteneurisation isolée (Nginx, PHP-FPM, MySQL)
-├── api/                           # Backend API REST en PHP 8+ Moderne (POO & MVC)
-├── database/                      # Schémas et migrations SQL relationnels
-├── frontend/                      # Interface Web Desktop & Mobile (PWA Vanilla / Glassmorphism)
-└── docs/                          # Documentation d'ingénierie & Gestion de projet Jira
-    └── JIRA_BACKLOG_ZION.md       # Spécification intégrale des Epics et User Stories
+├── docker/                        # Nginx (build Vite multi-stage), PHP 8.3-FPM
+├── api/                           # API REST PHP 8.3 (MVC, POO, PDO)
+├── database/                      # Schéma MySQL 8 et seed de 15 morceaux
+├── frontend/                      # Interface React, Vite, Tailwind et Framer Motion
+├── docs/                          # Direction artistique et suivi de projet
+│   └── DESIGN_SYSTEM.md
+├── docker-compose.yml
+└── JIRA_BACKLOG_ZION.md           # Backlog des Epics et User Stories
 ```
 
----
+## Démarrage rapide
 
-## 📋 Méthodologie & Suivi de Projet (Jira)
+```bash
+docker compose up -d --build
+```
 
-L'intégralité du cycle de vie du projet est pilotée selon les standards Agile Scrum / Kanban :
-- Consulter le backlog officiel : [JIRA_BACKLOG_ZION.md](./JIRA_BACKLOG_ZION.md)
-- Consulter la direction artistique & l'architecture : [docs/DESIGN_SYSTEM.md](./docs/DESIGN_SYSTEM.md)
-- Échelle d'évaluation : **Notation sur 10.0** avec pas de 0.5 point et journal d'introspection.
+L'application est ensuite accessible sur `http://localhost:8080`, l'API répond sur `http://localhost:8080/api/health`, et Adminer est disponible sur `http://localhost:8081`.
 
----
+Pour lancer uniquement l'interface en développement avec rechargement à chaud :
 
-## 👤 Auteur & Contexte
-**Ezéchiel DJEBE** — Élève-Ingénieur à l'ISEP Paris (Promo 2030)  
-- [Profil GitHub](https://github.com/ezechii)  
-- [Profil LinkedIn](https://www.linkedin.com/in/ezechiel-djebe-b19918226/)
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+## Suivi du projet
+
+Le développement avance ticket par ticket sur le tableau GitHub Projects (branches dédiées, Pull Requests, vérifications automatiques GitHub Actions).
+
+- Backlog complet : [JIRA_BACKLOG_ZION.md](./JIRA_BACKLOG_ZION.md)
+- Direction artistique et choix techniques : [docs/DESIGN_SYSTEM.md](./docs/DESIGN_SYSTEM.md)
+- Documentation SQL : [database/README.md](./database/README.md)
+
+## Auteur
+
+Ezéchiel DJEBE, élève-ingénieur à l'ISEP (Paris).
+
+- [GitHub](https://github.com/ezechii)
+- [LinkedIn](https://www.linkedin.com/in/ezechiel-djebe-b19918226/)

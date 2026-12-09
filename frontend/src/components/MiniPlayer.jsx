@@ -2,11 +2,11 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { Pause, Play, SkipForward } from 'lucide-react';
 import { AlbumArtwork } from './AlbumArtwork';
-import { buildTrackTheme } from '../utils/theme';
+import { useTrackTheme } from '../utils/theme';
 
 export function MiniPlayer({ track, isPlaying, onTogglePlay, onNext, onOpenFullscreen }) {
+  const theme = useTrackTheme(track);
   if (!track) return null;
-  const theme = buildTrackTheme(track.couleur_dominante);
 
   return (
     <div className="fixed bottom-5 inset-x-0 z-20 flex justify-center px-5 pointer-events-none">
