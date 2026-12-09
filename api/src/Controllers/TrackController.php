@@ -134,6 +134,75 @@ final class TrackController
         JsonResponse::success($created, 201);
     }
 
+    public function upsertExternal(Request $request): void
+    {
+        $body = $request->getBody();
+
+        $titre = isset($body['titre']) && is_string($body['titre']) ? trim($body['titre']) : '';
+        $artiste = isset($body['artiste']) && is_string($body['artiste']) ? trim($body['artiste']) : '';
+
+        if ($titre === '' || $artiste === '') {
+            throw HttpException::badRequest('Les champs titre et artiste sont obligatoires.');
+        }
+
+        $ratingData = null;
+        if (isset($body['score_sur_10'])) {
+            if (!is_numeric($body['score_sur_10'])) {
+                throw HttpException::badRequest('Le champ score_sur_10 doit être numérique.');
+            }
+            $ratingData = [
+                'score_sur_10' => RatingController::validateScore((float) $body['score_sur_10']),
+                'coup_de_coeur' => (bool) ($body['coup_de_coeur'] ?? false),
+                'journal_reflexion' => isset($body['journal_reflexion']) && is_string($body['journal_reflexion'])
+                    ? trim($body['journal_reflexion'])
+                    : null,
+            ];
+        }
+
+        $moodNames = [];
+        if (isset($body['moods']) && is_array($body['moods'])) {
+            foreach ($body['moods'] as $m) {
+                if (is_string($m) && trim($m) !== '') {
+                    $moodNames[] = trim($m);
+                }
+            }
+        }
+
+        $trackData = [
+            'titre' => $titre,
+            'artiste' => $artiste,
+            'album' => isset($body['album']) && is_string($body['album']) ? trim($body['album']) : null,
+            'annee' => isset($body['annee']) && is_numeric($body['annee']) ? (int) $body['annee'] : null,
+            'url_pochette' => isset($body['url_pochette']) && is_string($body['url_pochette'])
+                ? trim($body['url_pochette'])
+                : null,
+            'duree_secondes' => isset($body['duree_secondes']) && is_numeric($body['duree_secondes'])
+                ? max(30, (int) $body['duree_secondes'])
+                : 210,
+            'genre_nom' => isset($body['genre_nom']) && is_string($body['genre_nom'])
+                ? trim($body['genre_nom'])
+                : null,
+            'couleur_dominante' => isset($body['couleur_dominante']) && is_string($body['couleur_dominante'])
+                ? trim($body['couleur_dominante'])
+                : '#6A4E3B',
+            'bpm' => isset($body['bpm']) && is_numeric($body['bpm']) ? (int) $body['bpm'] : null,
+            'source_url' => isset($body['source_url']) && is_string($body['source_url'])
+                ? trim($body['source_url'])
+                : null,
+            'deezer_id' => isset($body['deezer_id']) && is_numeric($body['deezer_id'])
+                ? (int) $body['deezer_id']
+                : null,
+            'youtube_video_id' => isset($body['youtube_video_id']) && is_string($body['youtube_video_id'])
+                ? trim($body['youtube_video_id'])
+                : null,
+        ];
+
+        $model = new TrackModel();
+        $saved = $model->upsertExternalTrack($trackData, $moodNames, $ratingData);
+
+        JsonResponse::success($saved, 201);
+    }
+
     public function search(Request $request): void
     {
         $genre = $request->query('genre');

@@ -2,6 +2,8 @@ import { FALLBACK_GENRES, FALLBACK_MOODS, FALLBACK_TRACKS } from '../data/fallba
 
 const LOCAL_RATINGS_KEY = 'zion_local_ratings_v1';
 const LOCAL_SANCTUARY_TRACKS_KEY = 'zion_local_sanctuary_tracks_v2';
+const LOCAL_YT_CACHE_KEY = 'zion_yt_resolutions_v2';
+const LOCAL_YT_API_KEY = 'zion_youtube_api_key_v2';
 
 function readJsonStorage(key, fallback) {
   try {
@@ -16,6 +18,27 @@ function writeJsonStorage(key, value) {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // Ignore storage quota errors
+  }
+}
+
+export function getStoredYouTubeApiKey() {
+  try {
+    return (localStorage.getItem(LOCAL_YT_API_KEY) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredYouTubeApiKey(key) {
+  try {
+    const clean = (key || '').trim();
+    if (clean) {
+      localStorage.setItem(LOCAL_YT_API_KEY, clean);
+    } else {
+      localStorage.removeItem(LOCAL_YT_API_KEY);
+    }
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -138,8 +161,78 @@ export async function fetchAutoMixQueue() {
 }
 
 /**
- * Enregistre une notation /10 (pas de 0.5) vers POST /api/ratings
- * et persiste tout morceau externe découvert sur le catalogue mondial dans le Sanctuaire.
+ * Résout l'identifiant vidéo YouTube intégrable d'un morceau (cache local -> API PHP/Vite).
+ */
+export async function resolveYouTubeTrack(track) {
+  if (!track || track.is_live) return null;
+
+  if (track.youtube_video_id) {
+    return {
+      video_id: track.youtube_video_id,
+      candidates: [track.youtube_video_id],
+      resolved_via: 'track_field',
+    };
+  }
+
+  const cacheKey = `${(track.artiste || '').toLowerCase().trim()}::${(track.titre || '').toLowerCase().trim()}`;
+  const localCache = readJsonStorage(LOCAL_YT_CACHE_KEY, {});
+  if (localCache[cacheKey]?.video_id) {
+    return localCache[cacheKey];
+  }
+
+  const params = new URLSearchParams({
+    artist: track.artiste || '',
+    title: track.titre || '',
+  });
+  if (typeof track.id === 'number' && track.id > 0) {
+    params.set('track_id', String(track.id));
+  }
+  if (track.deezer_id) {
+    params.set('deezer_id', String(track.deezer_id));
+  }
+
+  const userApiKey = getStoredYouTubeApiKey();
+  const headers = userApiKey ? { 'X-YouTube-Api-Key': userApiKey } : {};
+
+  try {
+    const res = await fetchJson(`/api/resolve/youtube?${params.toString()}`, { headers });
+    if (res.data?.video_id) {
+      localCache[cacheKey] = res.data;
+      writeJsonStorage(LOCAL_YT_CACHE_KEY, localCache);
+      return res.data;
+    }
+  } catch {
+    // Repli direct si une clé YouTube Data API v3 personnelle est renseignée côté navigateur
+    if (userApiKey) {
+      try {
+        const q = encodeURIComponent(`${track.artiste} ${track.titre} official audio`);
+        const ytRes = await fetch(
+          `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=4&q=${q}&key=${encodeURIComponent(userApiKey)}`
+        );
+        if (ytRes.ok) {
+          const ytData = await ytRes.json();
+          const candidates = (ytData?.items || []).map((i) => i?.id?.videoId).filter(Boolean);
+          if (candidates.length > 0) {
+            const direct = { video_id: candidates[0], candidates, resolved_via: 'client_youtube_api' };
+            localCache[cacheKey] = direct;
+            writeJsonStorage(LOCAL_YT_CACHE_KEY, localCache);
+            return direct;
+          }
+        }
+      } catch {
+        return null;
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Enregistre une notation /10 (pas de 0.5) ou un coup de cœur :
+ * - vers POST /api/tracks/upsert-external pour tout morceau découvert sur le catalogue mondial
+ * - vers POST /api/ratings pour un morceau déjà présent en base MySQL
+ * - avec persistance locale automatique en secours hors Docker.
  */
 export async function submitRating({
   track,
@@ -159,22 +252,52 @@ export async function submitRating({
       moods: moods?.length ? moods : track.moods || [],
       journal_reflexion,
     });
-  }
 
-  try {
-    if (typeof effectiveId === 'number') {
-      const res = await fetchJson('/api/ratings', {
+    try {
+      const res = await fetchJson('/api/tracks/upsert-external', {
         method: 'POST',
         body: JSON.stringify({
-          track_id: effectiveId,
+          titre: track.titre,
+          artiste: track.artiste,
+          album: track.album || null,
+          annee: track.annee || null,
+          url_pochette: track.url_pochette || null,
+          duree_secondes: track.duree_secondes || 210,
+          genre_nom: track.genre_nom || null,
+          couleur_dominante: track.couleur_dominante || '#6A4E3B',
+          bpm: track.bpm || null,
+          source_url: track.deezer_url || null,
+          deezer_id: track.deezer_id || null,
+          youtube_video_id: track.youtube_video_id || null,
+          moods: moods || [],
           score_sur_10,
           coup_de_coeur,
           journal_reflexion,
         }),
       });
       return { savedOnline: true, data: res.data };
+    } catch {
+      const saved = readLocalRatings();
+      saved[effectiveId] = { score_sur_10, coup_de_coeur, journal_reflexion, moods };
+      writeJsonStorage(LOCAL_RATINGS_KEY, saved);
+      return {
+        savedOnline: false,
+        data: { track_id: effectiveId, score_sur_10, coup_de_coeur, journal_reflexion, moods },
+      };
     }
-    throw new Error('External catalog track pending ZION-11 upsert');
+  }
+
+  try {
+    const res = await fetchJson('/api/ratings', {
+      method: 'POST',
+      body: JSON.stringify({
+        track_id: effectiveId,
+        score_sur_10,
+        coup_de_coeur,
+        journal_reflexion,
+      }),
+    });
+    return { savedOnline: true, data: res.data };
   } catch {
     const saved = readLocalRatings();
     saved[effectiveId] = { score_sur_10, coup_de_coeur, journal_reflexion, moods };

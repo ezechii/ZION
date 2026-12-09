@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Zion\Controllers\HealthController;
 use Zion\Controllers\RatingController;
+use Zion\Controllers\ResolveController;
 use Zion\Controllers\TrackController;
 use Zion\Core\HttpException;
 use Zion\Core\JsonResponse;
@@ -29,10 +30,10 @@ if (is_file($composerAutoload)) {
     });
 }
 
-// En-têtes CORS propres pour le futur frontend React/Vite & PWA
+// En-têtes CORS propres pour le frontend React/Vite & PWA
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization');
+header('Access-Control-Allow-Headers: Content-Type, Authorization, X-YouTube-Api-Key');
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
     http_response_code(204);
@@ -46,13 +47,15 @@ try {
     $router->get('/api', [HealthController::class, 'index']);
     $router->get('/api/health', [HealthController::class, 'index']);
 
-    // Routes métiers ZION-5 (routes statiques avant /api/tracks/{id})
+    // Routes métiers ZION-5 & V2 ZION-11 (routes statiques avant /api/tracks/{id})
     $router->get('/api/tracks', [TrackController::class, 'index']);
     $router->post('/api/tracks', [TrackController::class, 'store']);
+    $router->post('/api/tracks/upsert-external', [TrackController::class, 'upsertExternal']);
     $router->get('/api/tracks/search', [TrackController::class, 'search']);
     $router->get('/api/tracks/automix', [TrackController::class, 'autoMix']);
     $router->get('/api/tracks/{id}', [TrackController::class, 'show']);
 
+    $router->get('/api/resolve/youtube', [ResolveController::class, 'youtube']);
     $router->post('/api/ratings', [RatingController::class, 'store']);
 
     // Référentiels pour le frontend
