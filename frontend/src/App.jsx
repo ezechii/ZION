@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { BottomNav } from './components/BottomNav';
 import { HomeView } from './components/HomeView';
@@ -7,14 +7,46 @@ import { NowPlayingView } from './components/NowPlayingView';
 import { FALLBACK_GENRES, FALLBACK_MOODS, FALLBACK_TRACKS } from './data/fallbackTracks';
 import { useAudioEngine } from './hooks/useAudioEngine';
 import { fetchAutoMixQueue, loadInitialCatalog, searchCatalog } from './services/api';
-import { enrichTrackMedia } from './services/enrichment';
+import {
+  enrichTrackMedia,
+  fetchDeezerChart,
+  normalizeText,
+  searchDeezerCatalog,
+} from './services/enrichment';
+
+function mergeWorldWithSanctuary(worldList, sanctuaryList) {
+  if (!worldList.length || !sanctuaryList.length) return worldList;
+  const byKey = new Map();
+  for (const s of sanctuaryList) {
+    if (s.deezer_id) {
+      byKey.set(`dz:${s.deezer_id}`, s);
+    }
+    byKey.set(`txt:${normalizeText(s.artiste)}::${normalizeText(s.titre)}`, s);
+  }
+
+  return worldList.map((w) => {
+    const match =
+      (w.deezer_id && byKey.get(`dz:${w.deezer_id}`)) ||
+      byKey.get(`txt:${normalizeText(w.artiste)}::${normalizeText(w.titre)}`);
+    if (!match) return w;
+    return {
+      ...w,
+      note_moyenne: match.note_moyenne ?? w.note_moyenne,
+      coup_de_coeur: Boolean(match.coup_de_coeur || w.coup_de_coeur),
+      moods: match.moods?.length ? match.moods : w.moods,
+      journal_reflexion: match.journal_reflexion || w.journal_reflexion,
+    };
+  });
+}
 
 export function App() {
-  const [tracks, setTracks] = useState(FALLBACK_TRACKS);
+  const [sanctuaryTracks, setSanctuaryTracks] = useState(FALLBACK_TRACKS);
+  const [rawWorldTracks, setRawWorldTracks] = useState([]);
+  const [isWorldLoading, setIsWorldLoading] = useState(true);
+
   const [queue, setQueue] = useState(FALLBACK_TRACKS);
   const [genres, setGenres] = useState(FALLBACK_GENRES);
   const [moods, setMoods] = useState(FALLBACK_MOODS);
-  const [apiOnline, setApiOnline] = useState(false);
 
   const [activeGenre, setActiveGenre] = useState(null);
   const [activeMood, setActiveMood] = useState(null);
@@ -28,6 +60,11 @@ export function App() {
     return params.get('view') === 'player' ? 'player' : 'home';
   });
   const [isFluid, setIsFluid] = useState(true);
+
+  const worldTracks = useMemo(
+    () => mergeWorldWithSanctuary(rawWorldTracks, sanctuaryTracks),
+    [rawWorldTracks, sanctuaryTracks]
+  );
 
   const handleStep = useCallback((delta) => {
     setQueue((q) => {
@@ -53,28 +90,29 @@ export function App() {
     onEnded: handleEnded,
   });
 
-  // Chargement initial API + enrichissement progressif des pochettes HD iTunes
+  // Chargement initial du Sanctuaire + enrichissement des pochettes HD
   useEffect(() => {
     let mounted = true;
     loadInitialCatalog().then(async (res) => {
       if (!mounted) return;
-      setTracks(res.tracks);
+      setSanctuaryTracks(res.tracks);
       setQueue(res.tracks);
       setGenres(res.genres);
       setMoods(res.moods);
-      setApiOnline(res.online);
       if (res.tracks.length > 0) {
         setCurrentTrack(res.tracks[0]);
       }
 
-      // Enrichit les pochettes HD & previews en arrière-plan sans bloquer l'affichage
       const enrichedList = await Promise.all(
         res.tracks.map(async (t) => {
-          if (t.url_pochette && t.preview_url) return t;
+          if (t.url_pochette && t.preview_url && t.deezer_id) return t;
           const media = await enrichTrackMedia(t);
           if (!media) return t;
           return {
             ...t,
+            deezer_id: t.deezer_id || media.deezerId || null,
+            deezer_artist_id: t.deezer_artist_id || media.deezerArtistId || null,
+            deezer_url: t.deezer_url || media.deezerUrl || null,
             url_pochette: t.url_pochette || media.artworkUrl,
             preview_url: media.previewUrl || t.preview_url || null,
           };
@@ -82,8 +120,8 @@ export function App() {
       );
 
       if (!mounted) return;
-      setTracks(enrichedList);
-      setQueue(enrichedList);
+      setSanctuaryTracks(enrichedList);
+      setQueue((prev) => (prev === res.tracks ? enrichedList : prev));
       setCurrentTrack((cur) => enrichedList.find((t) => t.id === cur?.id) || cur);
     });
     return () => {
@@ -91,13 +129,61 @@ export function App() {
     };
   }, []);
 
-  // Recherche & filtres
+  // Chargement en direct du catalogue mondial Deezer (recherche globale ou tendances par genre)
+  useEffect(() => {
+    let cancelled = false;
+    setIsWorldLoading(true);
+
+    const trimmed = searchQuery.trim();
+    const delay = trimmed ? 240 : 40;
+
+    const timer = setTimeout(async () => {
+      try {
+        const list = trimmed
+          ? await searchDeezerCatalog(trimmed, 24)
+          : await fetchDeezerChart(activeGenre, 15);
+        if (!cancelled) {
+          setRawWorldTracks(list);
+          setIsWorldLoading(false);
+        }
+      } catch {
+        if (!cancelled) {
+          setIsWorldLoading(false);
+        }
+      }
+    }, delay);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchQuery, activeGenre]);
+
+  // Filtrage simultané des sélections du Sanctuaire
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(async () => {
       if (!activeGenre && !activeMood && !searchQuery.trim()) {
+        const res = await loadInitialCatalog();
+        if (cancelled) return;
+        const enriched = await Promise.all(
+          res.tracks.map(async (t) => {
+            const media = await enrichTrackMedia(t);
+            return media
+              ? {
+                  ...t,
+                  deezer_id: t.deezer_id || media.deezerId || null,
+                  deezer_artist_id: t.deezer_artist_id || media.deezerArtistId || null,
+                  url_pochette: t.url_pochette || media.artworkUrl,
+                  preview_url: media.previewUrl || t.preview_url || null,
+                }
+              : t;
+          })
+        );
+        if (!cancelled) setSanctuaryTracks(enriched);
         return;
       }
+
       const results = await searchCatalog({
         genre: activeGenre,
         mood: activeMood,
@@ -108,11 +194,17 @@ export function App() {
           results.map(async (t) => {
             const media = await enrichTrackMedia(t);
             return media
-              ? { ...t, url_pochette: t.url_pochette || media.artworkUrl, preview_url: media.previewUrl || null }
+              ? {
+                  ...t,
+                  deezer_id: t.deezer_id || media.deezerId || null,
+                  deezer_artist_id: t.deezer_artist_id || media.deezerArtistId || null,
+                  url_pochette: t.url_pochette || media.artworkUrl,
+                  preview_url: media.previewUrl || t.preview_url || null,
+                }
               : t;
           })
         );
-        if (!cancelled) setTracks(enriched);
+        if (!cancelled) setSanctuaryTracks(enriched);
       }
     }, 180);
 
@@ -121,23 +213,6 @@ export function App() {
       clearTimeout(timer);
     };
   }, [activeGenre, activeMood, searchQuery]);
-
-  // Réinitialise la liste complète quand tous les filtres sont retirés
-  const resetToAll = async () => {
-    setActiveGenre(null);
-    setActiveMood(null);
-    setSearchQuery('');
-    const res = await loadInitialCatalog();
-    const enriched = await Promise.all(
-      res.tracks.map(async (t) => {
-        const media = await enrichTrackMedia(t);
-        return media
-          ? { ...t, url_pochette: t.url_pochette || media.artworkUrl, preview_url: media.previewUrl || null }
-          : t;
-      })
-    );
-    setTracks(enriched);
-  };
 
   // Raccourcis clavier PC (Espace = Play/Pause, Échap = Retour accueil)
   useEffect(() => {
@@ -154,7 +229,12 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [viewMode, engine]);
 
-  const handlePlayTrack = (track, openPlayer = false) => {
+  const handlePlayTrack = (track, openPlayer = false, contextQueue = null) => {
+    if (Array.isArray(contextQueue) && contextQueue.length > 0) {
+      setQueue(contextQueue);
+    } else if (!queue.some((item) => item.id === track.id)) {
+      setQueue((prev) => [track, ...prev]);
+    }
     setCurrentTrack(track);
     engine.requestAutoPlay();
     if (openPlayer) setViewMode('player');
@@ -162,9 +242,11 @@ export function App() {
 
   const handleStartAutoMix = async () => {
     const ordered = await fetchAutoMixQueue();
-    if (ordered.length > 0) {
+    const pool = ordered.length > 0 ? ordered : worldTracks;
+    if (pool.length > 0) {
       const enriched = await Promise.all(
-        ordered.map(async (t) => {
+        pool.map(async (t) => {
+          if (t.url_pochette && t.preview_url) return t;
           const media = await enrichTrackMedia(t);
           return media
             ? { ...t, url_pochette: t.url_pochette || media.artworkUrl, preview_url: media.previewUrl || null }
@@ -178,12 +260,36 @@ export function App() {
     }
   };
 
-  const handleRatingSaved = ({ trackId, score_sur_10, coup_de_coeur, moods: updatedMoods, journal_reflexion }) => {
+  const handleRatingSaved = ({
+    track: ratedTrack,
+    trackId,
+    score_sur_10,
+    coup_de_coeur,
+    moods: updatedMoods,
+    journal_reflexion,
+  }) => {
     const patch = (item) =>
       item.id === trackId
         ? { ...item, note_moyenne: score_sur_10, coup_de_coeur, moods: updatedMoods, journal_reflexion }
         : item;
-    setTracks((prev) => prev.map(patch));
+
+    setSanctuaryTracks((prev) => {
+      const exists = prev.some((item) => item.id === trackId);
+      if (exists) return prev.map(patch);
+      if (!ratedTrack) return prev;
+      return [
+        {
+          ...ratedTrack,
+          is_external: false,
+          note_moyenne: score_sur_10,
+          coup_de_coeur,
+          moods: updatedMoods,
+          journal_reflexion,
+        },
+        ...prev,
+      ];
+    });
+    setRawWorldTracks((prev) => prev.map(patch));
     setQueue((prev) => prev.map(patch));
     setCurrentTrack((cur) => (cur ? patch(cur) : cur));
   };
@@ -194,34 +300,17 @@ export function App() {
         {viewMode === 'home' ? (
           <HomeView
             key="home"
-            tracks={tracks}
+            sanctuaryTracks={sanctuaryTracks}
+            worldTracks={worldTracks}
+            isWorldLoading={isWorldLoading}
             genres={genres}
             moods={moods}
             activeGenre={activeGenre}
             activeMood={activeMood}
             searchQuery={searchQuery}
-            apiOnline={apiOnline}
-            onSearchChange={(val) => {
-              if (!val && !activeGenre && !activeMood) {
-                resetToAll();
-              } else {
-                setSearchQuery(val);
-              }
-            }}
-            onSelectGenre={(slug) => {
-              if (!slug && !activeMood && !searchQuery) {
-                resetToAll();
-              } else {
-                setActiveGenre(slug);
-              }
-            }}
-            onSelectMood={(slug) => {
-              if (!slug && !activeGenre && !searchQuery) {
-                resetToAll();
-              } else {
-                setActiveMood(slug);
-              }
-            }}
+            onSearchChange={setSearchQuery}
+            onSelectGenre={setActiveGenre}
+            onSelectMood={setActiveMood}
             onStartAutoMix={handleStartAutoMix}
             onPlayTrack={handlePlayTrack}
           />
