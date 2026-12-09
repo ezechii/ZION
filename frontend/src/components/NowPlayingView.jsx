@@ -90,7 +90,7 @@ export function NowPlayingView({
       />
 
       {/* Top Navigation Bar */}
-      <header className="relative z-10 w-full flex items-center justify-between px-8 pt-6 pb-2">
+      <header className="relative z-20 w-full flex items-center justify-between px-8 pt-6 pb-2">
         <button
           type="button"
           onClick={onMinimize}

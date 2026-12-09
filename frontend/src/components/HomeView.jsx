@@ -31,9 +31,10 @@ export function HomeView({
   return (
     <motion.div
       key="home-screen"
-      initial={{ opacity: 0 }}
+      initial={{ opacity: 1 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
       className="min-h-screen w-full bg-black text-white px-6 sm:px-10 lg:px-14 pt-7 pb-32"
     >
       {/* Top Bar: Full-width SpatialFlow Pill Search + Live API Badge */}
