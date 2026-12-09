@@ -150,7 +150,7 @@ final class ResolveController
 
         $matches = [];
         preg_match_all('/"videoId":"([a-zA-Z0-9_-]{11})"/', $html, $matches);
-        $rawIds = isset($matches[1]) ? array_values(array_unique($matches[1])) : [];
+        $rawIds = array_values(array_unique($matches[1]));
         $topIds = array_slice($rawIds, 0, 5);
 
         if ($topIds === []) {

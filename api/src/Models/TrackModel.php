@@ -482,8 +482,8 @@ final class TrackModel extends BaseModel
             'tonalite_camelot' => $row['tonalite_camelot'] !== null ? (string) $row['tonalite_camelot'] : null,
             'source_type' => (string) $row['source_type'],
             'source_url' => $row['source_url'] !== null ? (string) $row['source_url'] : null,
-            'deezer_id' => isset($row['deezer_id']) && $row['deezer_id'] !== null ? (int) $row['deezer_id'] : null,
-            'youtube_video_id' => isset($row['youtube_video_id']) && $row['youtube_video_id'] !== null
+            'deezer_id' => isset($row['deezer_id']) ? (int) $row['deezer_id'] : null,
+            'youtube_video_id' => isset($row['youtube_video_id'])
                 ? (string) $row['youtube_video_id']
                 : null,
             'genre_id' => $row['genre_id'] !== null ? (int) $row['genre_id'] : null,
