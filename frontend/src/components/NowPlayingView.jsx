@@ -548,7 +548,9 @@ export function NowPlayingView({
                         : playbackMode === 'audius_320'
                           ? 'AUDIUS · 320 KBPS'
                           : playbackMode === 'preview_fallback'
-                            ? 'EXTRAIT · RESTREINT PAR LE LABEL'
+                            ? audioError && audioError.includes('Lancer-ZION.bat')
+                              ? 'SERVEUR ARRÊTÉ · EXTRAIT 30S'
+                              : 'EXTRAIT · RESTREINT PAR LE LABEL'
                             : 'AUDIO INTÉGRAL · HQ'}
                   </span>
                 </div>

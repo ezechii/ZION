@@ -229,9 +229,10 @@ export async function resolveYouTubeTrack(track, { fresh = false } = {}) {
           }
         }
       } catch {
-        return null;
+        return { video_id: null, candidates: [], server_offline: true };
       }
     }
+    return { video_id: null, candidates: [], server_offline: true };
   }
 
   return null;

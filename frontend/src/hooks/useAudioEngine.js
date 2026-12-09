@@ -89,6 +89,7 @@ export function useAudioEngine({
 
   const [audiusStreamUrl, setAudiusStreamUrl] = useState(null);
   const [usingPreviewFallback, setUsingPreviewFallback] = useState(false);
+  const [serverOffline, setServerOffline] = useState(false);
   const [resolvingSource, setResolvingSource] = useState(false);
   const [resolveError, setResolveError] = useState(null);
   const [retryTrigger, setRetryTrigger] = useState(0);
@@ -134,7 +135,11 @@ export function useAudioEngine({
     : ytDuration > 0
       ? ytDuration
       : track?.duree_secondes || 0;
-  const audioError = useHtml5Engine ? html5Error : resolveError || ytError;
+  const offlineNotice =
+    serverOffline && usingPreviewFallback
+      ? 'Serveur local arrêté : lance Lancer-ZION.bat pour écouter les titres en intégral.'
+      : null;
+  const audioError = useHtml5Engine ? html5Error || offlineNotice : resolveError || ytError;
 
   const effectiveVolume = computeEffectiveVolume(
     volume,
@@ -371,6 +376,7 @@ export function useAudioEngine({
     setResolveError(null);
     setAudiusStreamUrl(null);
     setUsingPreviewFallback(false);
+    setServerOffline(false);
     setResolvingSource(true);
 
     const snapshot = trackRef.current || {
@@ -421,9 +427,15 @@ export function useAudioEngine({
         if (candidates.length === 0) {
           resolvedTrackKeyRef.current = null;
           ytStop();
+          const isOffline = Boolean(ytResolved?.server_offline);
+          setServerOffline(isOffline);
           const previewUrl = trackRef.current?.preview_url || null;
           if (!activateHtml5Stream(previewUrl, true, shouldPlayNow)) {
-            setResolveError('Impossible de résoudre le flux intégral pour ce morceau.');
+            setResolveError(
+              isOffline
+                ? 'Serveur local arrêté : lance Lancer-ZION.bat pour l’audio intégral.'
+                : 'Impossible de résoudre le flux intégral pour ce morceau.'
+            );
           }
           return;
         }
