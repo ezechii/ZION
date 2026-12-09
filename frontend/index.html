@@ -3,39 +3,103 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ZION — Environnement Docker opérationnel</title>
+  <title>ZION — Premier Jet API (Sprint 2)</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       min-height: 100vh;
       background: #000000;
       color: #ffffff;
-      font-family: 'Segoe UI', system-ui, sans-serif;
-      display: grid;
-      place-items: center;
+      font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
       padding: 2rem;
     }
-    .box { text-align: center; max-width: 520px; }
-    h1 { font-size: 2.2rem; font-weight: 800; letter-spacing: -0.03em; margin-bottom: 0.75rem; }
-    p { color: rgba(255, 255, 255, 0.65); line-height: 1.6; margin-bottom: 1.5rem; }
-    a {
-      display: inline-block;
-      padding: 0.75rem 1.4rem;
+    .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.75rem; }
+    h1 { font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; }
+    .sub { color: rgba(255,255,255,0.55); font-size: 0.9rem; margin-top: 0.25rem; }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.5rem; }
+    .pill {
+      padding: 0.55rem 1rem;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255,255,255,0.14);
+      background: #141210;
       color: #fff;
-      text-decoration: none;
+      font-size: 0.85rem;
       font-weight: 600;
-      font-size: 0.9rem;
+      cursor: pointer;
     }
-    a:hover { background: rgba(255, 255, 255, 0.24); }
+    .pill.active, .pill:hover { background: rgba(255,255,255,0.18); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 1rem; }
+    .card {
+      background: #141210;
+      border-radius: 22px;
+      padding: 1.1rem;
+      display: flex;
+      gap: 0.9rem;
+      align-items: center;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+    .swatch { width: 58px; height: 58px; border-radius: 14px; flex-shrink: 0; }
+    .title { font-weight: 800; font-size: 1rem; }
+    .meta { color: rgba(255,255,255,0.6); font-size: 0.82rem; margin-top: 0.2rem; }
+    .tags { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.5rem; }
+    .tag { font-size: 0.72rem; padding: 0.2rem 0.55rem; border-radius: 999px; background: rgba(255,255,255,0.1); }
+    .score { color: #FF8547; font-weight: 800; }
+    .status { font-size: 0.8rem; color: #7FA686; background: rgba(127,166,134,0.15); padding: 0.4rem 0.85rem; border-radius: 999px; }
   </style>
 </head>
 <body>
-  <div class="box">
-    <h1>ZION</h1>
-    <p>L'environnement Docker Compose (Nginx + PHP 8.3 + MySQL 8 + Adminer) est prêt. L'interface complète SpatialFlow arrivera au Sprint 3.</p>
-    <a href="/api/health">Tester /api/health</a>
+  <div class="header">
+    <div>
+      <h1>ZION</h1>
+      <div class="sub">Premier jet connecté à l'API PHP 8 + MySQL 8 (Sprint 2 — PR #16)</div>
+    </div>
+    <div id="api-status" class="status">Connexion à /api/health...</div>
   </div>
+
+  <div class="pill-row">
+    <button class="pill active" onclick="loadTracks('/api/tracks?limit=15', this)">Tous les morceaux (15)</button>
+    <button class="pill" onclick="loadTracks('/api/tracks/search?genre=jazz', this)">Jazz</button>
+    <button class="pill" onclick="loadTracks('/api/tracks/search?mood=nuit', this)">Mood : Nuit</button>
+    <button class="pill" onclick="loadTracks('/api/tracks/search?mood=paix', this)">Mood : Paix</button>
+    <button class="pill" onclick="loadTracks('/api/tracks/automix?limit=15', this)">Session Auto-Mix (BPM)</button>
+  </div>
+
+  <div id="tracks" class="grid"></div>
+
+  <script>
+    async function init() {
+      try {
+        const h = await fetch('/api/health').then(r => r.json());
+        document.getElementById('api-status').textContent =
+          `API ${h.data.database} · PHP ${h.data.php_version} · ${h.data.tracks_count} morceaux`;
+      } catch {
+        document.getElementById('api-status').textContent = 'API hors-ligne (lancer docker compose up -d)';
+      }
+      loadTracks('/api/tracks?limit=15');
+    }
+
+    async function loadTracks(url, btn) {
+      if (btn) {
+        document.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+      }
+      const res = await fetch(url).then(r => r.json());
+      const el = document.getElementById('tracks');
+      el.innerHTML = (res.data || []).map(t => `
+        <div class="card">
+          <div class="swatch" style="background: linear-gradient(135deg, ${t.couleur_dominante || '#444'}, #0d0d0d);"></div>
+          <div>
+            <div class="title">${t.titre}</div>
+            <div class="meta">${t.artiste} · ${t.genre_nom || ''} · <span class="score">${t.note_moyenne ?? '-'} / 10</span></div>
+            <div class="tags">
+              ${t.bpm ? `<span class="tag">${t.bpm} BPM · ${t.tonalite_camelot || ''}</span>` : ''}
+              ${(t.moods || []).map(m => `<span class="tag">${m}</span>`).join('')}
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+    init();
+  </script>
 </body>
 </html>
