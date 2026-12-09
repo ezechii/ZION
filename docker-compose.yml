@@ -1,13 +1,14 @@
 services:
-  # 1. Serveur Web Nginx (Reverse Proxy API PHP + Frontend statique)
+  # 1. Serveur Web Nginx (Build Vite/React + Reverse Proxy API PHP)
   web:
-    image: nginx:1.27-alpine
+    build:
+      context: .
+      dockerfile: docker/nginx/Dockerfile
     container_name: zion_web
     restart: unless-stopped
     ports:
       - "${APP_PORT:-8080}:80"
     volumes:
-      - ./frontend:/var/www/html/frontend:ro
       - ./api:/var/www/html/api:ro
       - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
