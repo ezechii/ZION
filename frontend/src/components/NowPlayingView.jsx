@@ -21,6 +21,7 @@ import {
 import { AlbumArtwork } from './AlbumArtwork';
 import { AudioVisualizer } from './AudioVisualizer';
 import { FloatingSheet } from './FloatingSheet';
+import { submitRating } from '../services/api';
 import { formatDuration, useTrackTheme } from '../utils/theme';
 
 export function NowPlayingView({
@@ -48,12 +49,45 @@ export function NowPlayingView({
   onRatingSaved,
 }) {
   const [liked, setLiked] = useState(Boolean(track.coup_de_coeur));
+  const [savingLike, setSavingLike] = useState(false);
   const [openSheet, setOpenSheet] = useState(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   useEffect(() => {
     setLiked(Boolean(track.coup_de_coeur));
   }, [track.id, track.coup_de_coeur]);
+
+  const handleToggleLike = async () => {
+    if (savingLike) return;
+    const nextLiked = !liked;
+    const nextScore = track.note_moyenne != null ? Number(track.note_moyenne) : 9.0;
+    setLiked(nextLiked);
+    setSavingLike(true);
+
+    try {
+      await submitRating({
+        track,
+        track_id: track.id,
+        score_sur_10: nextScore,
+        coup_de_coeur: nextLiked,
+        journal_reflexion: track.journal_reflexion || null,
+        moods: track.moods?.length ? track.moods : [],
+      });
+
+      if (onRatingSaved) {
+        onRatingSaved({
+          track,
+          trackId: track.id,
+          score_sur_10: nextScore,
+          coup_de_coeur: nextLiked,
+          moods: track.moods?.length ? track.moods : [],
+          journal_reflexion: track.journal_reflexion || null,
+        });
+      }
+    } finally {
+      setSavingLike(false);
+    }
+  };
 
   const theme = useTrackTheme(track);
   const effectiveDuration = duration > 0 ? duration : track.duree_secondes || 30;
@@ -181,15 +215,16 @@ export function NowPlayingView({
             <div className="flex flex-wrap items-center justify-center md:justify-end gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => setLiked((v) => !v)}
-                className="px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 transition"
+                onClick={handleToggleLike}
+                disabled={savingLike}
+                className="px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-70"
                 style={{
                   background: liked ? theme.pillBg : 'rgba(255, 255, 255, 0.13)',
                   color: liked ? theme.pillText : '#ffffff',
                 }}
               >
                 <ThumbsUp className="w-3.5 h-3.5" />
-                Like
+                {liked ? 'Aimé' : 'Like'}
               </button>
 
               <button
@@ -243,7 +278,7 @@ export function NowPlayingView({
                     ? 'FLAC LIVE · 16-BIT'
                     : playbackMode === 'preview_fallback'
                       ? 'EXTRAIT · RESTREINT PAR LE LABEL'
-                      : 'INTÉGRAL · YOUTUBE'}
+                      : 'AUDIO INTÉGRAL · HQ'}
                 </span>
               </div>
 
@@ -347,6 +382,7 @@ export function NowPlayingView({
         eqPreset={eqPreset}
         onChangeEqPreset={onChangeEqPreset}
         currentTime={currentTime}
+        playbackMode={playbackMode}
         onRatingSaved={onRatingSaved}
       />
     </motion.section>
