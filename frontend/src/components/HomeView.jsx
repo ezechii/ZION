@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Disc3, FolderUp, Globe2, Loader2, Play, Radio, Search, Sparkles, X } from 'lucide-react';
+import { Disc3, FolderUp, Globe2, Loader2, Play, Radio, Search, Sparkles, User, X } from 'lucide-react';
 import { LIVE_FLAC_STATIONS } from '../services/enrichment';
 import { formatDuration } from '../utils/theme';
 import { AlbumArtwork } from './AlbumArtwork';
@@ -15,6 +15,8 @@ function getGreeting() {
 export function HomeView({
   sanctuaryTracks,
   worldTracks,
+  worldArtists = [],
+  worldAlbums = [],
   isWorldLoading,
   genres,
   moods,
@@ -27,6 +29,8 @@ export function HomeView({
   onStartAutoMix,
   onPlayTrack,
   onImportLocalFiles,
+  onOpenArtist,
+  onOpenAlbum,
 }) {
   const fileInputRef = useRef(null);
   const trimmedQuery = (searchQuery || '').trim();
@@ -147,62 +151,160 @@ export function HomeView({
 
       {/* Mode Recherche mondiale active */}
       {isSearching ? (
-        <section className="mb-12">
-          <div className="flex items-center justify-between gap-4 mb-4">
-            <h2 className="zion-title text-2xl text-white flex items-center gap-2.5">
-              <Globe2 className="w-5 h-5 text-[#FF8547]" />
-              <span>Catalogue mondial · « {trimmedQuery} »</span>
-            </h2>
-            <span className="text-xs font-mono text-white/50">
-              {isWorldLoading ? 'Recherche en direct…' : `${worldShowcase.length} titres`}
-            </span>
-          </div>
-
-          {isWorldLoading && worldShowcase.length === 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3.5">
-              {Array.from({ length: 6 }).map((_, idx) => (
-                <div
-                  key={`sk-search-${idx}`}
-                  className="h-[82px] rounded-[20px] bg-[#141210] animate-pulse border border-white/[0.03]"
-                />
-              ))}
-            </div>
-          ) : worldShowcase.length === 0 ? (
-            <div className="p-8 rounded-[22px] bg-[#141210] text-sm text-white/55 text-center">
-              Aucun morceau trouvé dans le catalogue mondial pour « {trimmedQuery} ».
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3.5">
-              {worldShowcase.map((track) => (
-                <button
-                  key={track.id}
-                  type="button"
-                  onClick={() => onPlayTrack(track, true, worldShowcase)}
-                  className="group p-3.5 rounded-[20px] bg-[#141210] hover:bg-[#1E1B18] flex items-center gap-3.5 text-left transition border border-white/[0.03]"
-                >
-                  <AlbumArtwork track={track} size="sm" className="w-14 h-14 rounded-2xl shrink-0 shadow-md" />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-bold text-white truncate">{track.titre}</div>
-                    <div className="text-xs text-white/60 truncate mt-0.5">
-                      {track.artiste}
-                      {track.album ? ` · ${track.album}` : ''}
-                    </div>
-                    <div className="flex items-center gap-2 mt-1 text-[11px] font-mono text-white/45">
-                      <span>{formatDuration(track.duree_secondes)}</span>
-                      {track.note_moyenne != null && (
-                        <span className="text-[#FF8547] font-bold">
-                          · ★ {Number(track.note_moyenne).toFixed(1)}
-                        </span>
+        <section className="mb-12 space-y-10">
+          {worldArtists.length > 0 && (
+            <div>
+              <h2 className="zion-title text-xl text-white mb-4">Artistes</h2>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
+                {worldArtists.map((artist) => (
+                  <button
+                    key={`artist-${artist.id}`}
+                    type="button"
+                    onClick={() => onOpenArtist?.(artist)}
+                    className="group p-4 rounded-[22px] bg-[#141210] hover:bg-[#1E1B18] border border-white/[0.04] flex flex-col items-center text-center gap-3 transition"
+                  >
+                    <div className="w-20 h-20 rounded-full overflow-hidden bg-[#1D1A17] shadow-lg shrink-0">
+                      {artist.picture ? (
+                        <img src={artist.picture} alt={artist.name} className="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-white/30">
+                          <User className="w-7 h-7" />
+                        </div>
                       )}
                     </div>
-                  </div>
-                  <span className="w-9 h-9 rounded-full bg-white/5 group-hover:bg-white/20 flex items-center justify-center transition shrink-0">
-                    <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-                  </span>
-                </button>
-              ))}
+                    <div className="min-w-0 w-full">
+                      <div className="text-sm font-bold text-white truncate">{artist.name}</div>
+                      <div className="text-[11px] text-white/50 mt-0.5">Artiste</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
+
+          {worldAlbums.length > 0 && (
+            <div>
+              <h2 className="zion-title text-xl text-white mb-4">Albums</h2>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 2xl:grid-cols-8 gap-4">
+                {worldAlbums.map((alb) => (
+                  <button
+                    key={`alb-${alb.id}`}
+                    type="button"
+                    onClick={() => onOpenAlbum?.(alb)}
+                    className="group text-left space-y-2 focus:outline-none"
+                  >
+                    <div className="aspect-square rounded-[20px] overflow-hidden bg-[#161412] shadow-lg border border-white/[0.04] transition duration-300 group-hover:scale-[1.03]">
+                      {alb.cover ? (
+                        <img src={alb.cover} alt={alb.title} className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-white/25">
+                          <Disc3 className="w-8 h-8" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="px-0.5">
+                      <div className="text-xs font-bold text-white truncate">{alb.title}</div>
+                      <div className="text-[11px] text-white/55 truncate">{alb.artist_name}</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <div className="flex items-center justify-between gap-4 mb-4">
+              <h2 className="zion-title text-2xl text-white flex items-center gap-2.5">
+                <Globe2 className="w-5 h-5 text-[#FF8547]" />
+                <span>Catalogue mondial · « {trimmedQuery} »</span>
+              </h2>
+              <span className="text-xs font-mono text-white/50">
+                {isWorldLoading ? 'Recherche en direct…' : `${worldShowcase.length} titres`}
+              </span>
+            </div>
+
+            {isWorldLoading && worldShowcase.length === 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3.5">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div
+                    key={`sk-search-${idx}`}
+                    className="h-[82px] rounded-[20px] bg-[#141210] animate-pulse border border-white/[0.03]"
+                  />
+                ))}
+              </div>
+            ) : worldShowcase.length === 0 ? (
+              <div className="p-8 rounded-[22px] bg-[#141210] text-sm text-white/55 text-center">
+                Aucun morceau trouvé dans le catalogue mondial pour « {trimmedQuery} ».
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3.5">
+                {worldShowcase.map((track) => (
+                  <div
+                    key={track.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onPlayTrack(track, true, worldShowcase)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onPlayTrack(track, true, worldShowcase);
+                      }
+                    }}
+                    className="group p-3.5 rounded-[20px] bg-[#141210] hover:bg-[#1E1B18] flex items-center gap-3.5 text-left transition border border-white/[0.03] cursor-pointer"
+                  >
+                    <AlbumArtwork track={track} size="sm" className="w-14 h-14 rounded-2xl shrink-0 shadow-md" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-bold text-white truncate">{track.titre}</div>
+                      <div className="text-xs text-white/60 truncate mt-0.5 flex items-center gap-1 min-w-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenArtist?.({ id: track.deezer_artist_id, name: track.artiste });
+                          }}
+                          className="hover:text-white hover:underline underline-offset-2 truncate max-w-[55%]"
+                        >
+                          {track.artiste}
+                        </button>
+                        {track.album && (
+                          <>
+                            <span className="shrink-0">·</span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenAlbum?.({
+                                  id: track.deezer_album_id,
+                                  title: track.album,
+                                  artist: track.artiste,
+                                  artist_id: track.deezer_artist_id,
+                                  cover: track.url_pochette,
+                                });
+                              }}
+                              className="hover:text-white hover:underline underline-offset-2 truncate"
+                            >
+                              {track.album}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 mt-1 text-[11px] font-mono text-white/45">
+                        <span>{formatDuration(track.duree_secondes)}</span>
+                        {track.note_moyenne != null && (
+                          <span className="text-[#FF8547] font-bold">
+                            · ★ {Number(track.note_moyenne).toFixed(1)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <span className="w-9 h-9 rounded-full bg-white/5 group-hover:bg-white/20 flex items-center justify-center transition shrink-0">
+                      <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </section>
       ) : (
         <>
@@ -273,18 +375,54 @@ export function HomeView({
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3.5">
                 {worldShowcase.map((track) => (
-                  <button
+                  <div
                     key={track.id}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() => onPlayTrack(track, true, worldShowcase)}
-                    className="group p-3.5 rounded-[20px] bg-[#141210] hover:bg-[#1E1B18] flex items-center gap-3.5 text-left transition border border-white/[0.03]"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onPlayTrack(track, true, worldShowcase);
+                      }
+                    }}
+                    className="group p-3.5 rounded-[20px] bg-[#141210] hover:bg-[#1E1B18] flex items-center gap-3.5 text-left transition border border-white/[0.03] cursor-pointer"
                   >
                     <AlbumArtwork track={track} size="sm" className="w-14 h-14 rounded-2xl shrink-0 shadow-md" />
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-bold text-white truncate">{track.titre}</div>
-                      <div className="text-xs text-white/60 truncate mt-0.5">
-                        {track.artiste}
-                        {track.album ? ` · ${track.album}` : ''}
+                      <div className="text-xs text-white/60 truncate mt-0.5 flex items-center gap-1 min-w-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenArtist?.({ id: track.deezer_artist_id, name: track.artiste });
+                          }}
+                          className="hover:text-white hover:underline underline-offset-2 truncate max-w-[55%]"
+                        >
+                          {track.artiste}
+                        </button>
+                        {track.album && (
+                          <>
+                            <span className="shrink-0">·</span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenAlbum?.({
+                                  id: track.deezer_album_id,
+                                  title: track.album,
+                                  artist: track.artiste,
+                                  artist_id: track.deezer_artist_id,
+                                  cover: track.url_pochette,
+                                });
+                              }}
+                              className="hover:text-white hover:underline underline-offset-2 truncate"
+                            >
+                              {track.album}
+                            </button>
+                          </>
+                        )}
                       </div>
                       <div className="flex items-center gap-2 mt-1 text-[11px] font-mono text-white/45">
                         <span>{formatDuration(track.duree_secondes)}</span>
@@ -299,7 +437,7 @@ export function HomeView({
                     <span className="w-9 h-9 rounded-full bg-white/5 group-hover:bg-white/20 flex items-center justify-center transition shrink-0">
                       <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
                     </span>
-                  </button>
+                  </div>
                 ))}
               </div>
             )}

@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
+import { AlbumView } from './components/AlbumView';
+import { ArtistView } from './components/ArtistView';
 import { BottomNav } from './components/BottomNav';
 import { HomeView } from './components/HomeView';
 import { MiniPlayer } from './components/MiniPlayer';
@@ -12,6 +14,8 @@ import {
   fetchDeezerChart,
   fetchDeezerRelatedTracks,
   normalizeText,
+  searchDeezerAlbums,
+  searchDeezerArtists,
   searchDeezerCatalog,
 } from './services/enrichment';
 import { importLocalAudioFiles } from './services/localAudio';
@@ -44,6 +48,8 @@ function mergeWorldWithSanctuary(worldList, sanctuaryList) {
 export function App() {
   const [sanctuaryTracks, setSanctuaryTracks] = useState(FALLBACK_TRACKS);
   const [rawWorldTracks, setRawWorldTracks] = useState([]);
+  const [worldArtists, setWorldArtists] = useState([]);
+  const [worldAlbums, setWorldAlbums] = useState([]);
   const [isWorldLoading, setIsWorldLoading] = useState(true);
 
   const [queue, setQueue] = useState(FALLBACK_TRACKS);
@@ -62,6 +68,10 @@ export function App() {
     const params = new URLSearchParams(window.location.search);
     return params.get('view') === 'player' ? 'player' : 'home';
   });
+  const [browseReturnView, setBrowseReturnView] = useState('home');
+  const [activeArtistRef, setActiveArtistRef] = useState(null);
+  const [activeAlbumRef, setActiveAlbumRef] = useState(null);
+  const [navStack, setNavStack] = useState([]);
   const [isFluid, setIsFluid] = useState(true);
 
   const worldTracks = useMemo(
@@ -115,6 +125,7 @@ export function App() {
             ...t,
             deezer_id: t.deezer_id || media.deezerId || null,
             deezer_artist_id: t.deezer_artist_id || media.deezerArtistId || null,
+            deezer_album_id: t.deezer_album_id || media.deezerAlbumId || null,
             deezer_url: t.deezer_url || media.deezerUrl || null,
             url_pochette: t.url_pochette || media.artworkUrl,
             preview_url: media.previewUrl || t.preview_url || null,
@@ -142,12 +153,26 @@ export function App() {
 
     const timer = setTimeout(async () => {
       try {
-        const list = trimmed
-          ? await searchDeezerCatalog(trimmed, 24)
-          : await fetchDeezerChart(activeGenre, 15);
-        if (!cancelled) {
-          setRawWorldTracks(list);
-          setIsWorldLoading(false);
+        if (trimmed) {
+          const [tracks, artists, albums] = await Promise.all([
+            searchDeezerCatalog(trimmed, 24),
+            searchDeezerArtists(trimmed, 6),
+            searchDeezerAlbums(trimmed, 8),
+          ]);
+          if (!cancelled) {
+            setRawWorldTracks(tracks);
+            setWorldArtists(artists);
+            setWorldAlbums(albums);
+            setIsWorldLoading(false);
+          }
+        } else {
+          const list = await fetchDeezerChart(activeGenre, 15);
+          if (!cancelled) {
+            setRawWorldTracks(list);
+            setWorldArtists([]);
+            setWorldAlbums([]);
+            setIsWorldLoading(false);
+          }
         }
       } catch {
         if (!cancelled) {
@@ -177,6 +202,7 @@ export function App() {
                   ...t,
                   deezer_id: t.deezer_id || media.deezerId || null,
                   deezer_artist_id: t.deezer_artist_id || media.deezerArtistId || null,
+                  deezer_album_id: t.deezer_album_id || media.deezerAlbumId || null,
                   url_pochette: t.url_pochette || media.artworkUrl,
                   preview_url: media.previewUrl || t.preview_url || null,
                 }
@@ -201,6 +227,7 @@ export function App() {
                   ...t,
                   deezer_id: t.deezer_id || media.deezerId || null,
                   deezer_artist_id: t.deezer_artist_id || media.deezerArtistId || null,
+                  deezer_album_id: t.deezer_album_id || media.deezerAlbumId || null,
                   url_pochette: t.url_pochette || media.artworkUrl,
                   preview_url: media.previewUrl || t.preview_url || null,
                 }
@@ -225,12 +252,12 @@ export function App() {
         e.preventDefault();
         engine.togglePlay();
       } else if (e.key === 'Escape' && viewMode === 'player') {
-        setViewMode('home');
+        setViewMode(browseReturnView || 'home');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [viewMode, engine]);
+  }, [viewMode, browseReturnView, engine]);
 
   // Extension dynamique de la file Auto-Mix V2 quand on approche de la fin
   useEffect(() => {
@@ -255,6 +282,50 @@ export function App() {
     };
   }, [autoMixActive, currentTrack, queue]);
 
+  const openPlayerScreen = () => {
+    if (viewMode !== 'player') {
+      setBrowseReturnView(viewMode === 'artist' || viewMode === 'album' ? viewMode : 'home');
+    }
+    setViewMode('player');
+  };
+
+  const handleOpenArtist = (artistRef) => {
+    if (!artistRef || (!artistRef.name && !artistRef.id)) return;
+    setNavStack((prev) => [
+      ...prev.slice(-6),
+      { viewMode, activeArtistRef, activeAlbumRef },
+    ]);
+    setActiveArtistRef(artistRef);
+    setBrowseReturnView('artist');
+    setViewMode('artist');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenAlbum = (albumRef) => {
+    if (!albumRef || (!albumRef.title && !albumRef.id)) return;
+    setNavStack((prev) => [
+      ...prev.slice(-6),
+      { viewMode, activeArtistRef, activeAlbumRef },
+    ]);
+    setActiveAlbumRef(albumRef);
+    setBrowseReturnView('album');
+    setViewMode('album');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleBrowseBack = () => {
+    const prev = navStack[navStack.length - 1];
+    if (prev) {
+      setNavStack((s) => s.slice(0, -1));
+      setActiveArtistRef(prev.activeArtistRef);
+      setActiveAlbumRef(prev.activeAlbumRef);
+      setViewMode(prev.viewMode || 'home');
+    } else {
+      setBrowseReturnView('home');
+      setViewMode('home');
+    }
+  };
+
   const handlePlayTrack = (track, openPlayer = false, contextQueue = null) => {
     setAutoMixActive(false);
     if (Array.isArray(contextQueue) && contextQueue.length > 0) {
@@ -266,12 +337,12 @@ export function App() {
       if (!engine.isPlaying) {
         engine.togglePlay();
       }
-      if (openPlayer) setViewMode('player');
+      if (openPlayer) openPlayerScreen();
       return;
     }
     setCurrentTrack(track);
     engine.requestAutoPlay();
-    if (openPlayer) setViewMode('player');
+    if (openPlayer) openPlayerScreen();
   };
 
   const handleImportLocalFiles = async (fileList) => {
@@ -283,12 +354,14 @@ export function App() {
     setAutoMixActive(false);
     setCurrentTrack(imported[0]);
     engine.requestAutoPlay();
-    setViewMode('player');
+    openPlayerScreen();
   };
 
-  const handleStartAutoMix = async () => {
-    const seed =
-      currentTrack && !currentTrack.is_live && !currentTrack.is_local_file
+  const handleStartAutoMix = async (optionalSeed = null) => {
+    const hasExplicitSeed = optionalSeed && typeof optionalSeed === 'object' && typeof optionalSeed.titre === 'string';
+    const seed = hasExplicitSeed
+      ? optionalSeed
+      : currentTrack && !currentTrack.is_live && !currentTrack.is_local_file
         ? currentTrack
         : worldTracks[0] || sanctuaryTracks[0];
 
@@ -327,7 +400,7 @@ export function App() {
         setCurrentTrack(nextFirst);
         engine.requestAutoPlay();
       }
-      setViewMode('player');
+      openPlayerScreen();
     }
   };
 
@@ -381,6 +454,8 @@ export function App() {
             key="home"
             sanctuaryTracks={sanctuaryTracks}
             worldTracks={worldTracks}
+            worldArtists={worldArtists}
+            worldAlbums={worldAlbums}
             isWorldLoading={isWorldLoading}
             genres={genres}
             moods={moods}
@@ -393,6 +468,27 @@ export function App() {
             onStartAutoMix={handleStartAutoMix}
             onPlayTrack={handlePlayTrack}
             onImportLocalFiles={handleImportLocalFiles}
+            onOpenArtist={handleOpenArtist}
+            onOpenAlbum={handleOpenAlbum}
+          />
+        ) : viewMode === 'artist' ? (
+          <ArtistView
+            key={`artist-${activeArtistRef?.id || activeArtistRef?.name || 'unknown'}`}
+            artistRef={activeArtistRef}
+            currentTrackId={currentTrack?.id}
+            onBack={handleBrowseBack}
+            onPlayTrack={handlePlayTrack}
+            onStartAutoMix={handleStartAutoMix}
+            onOpenAlbum={handleOpenAlbum}
+          />
+        ) : viewMode === 'album' ? (
+          <AlbumView
+            key={`album-${activeAlbumRef?.id || activeAlbumRef?.title || 'unknown'}`}
+            albumRef={activeAlbumRef}
+            currentTrackId={currentTrack?.id}
+            onBack={handleBrowseBack}
+            onPlayTrack={handlePlayTrack}
+            onOpenArtist={handleOpenArtist}
           />
         ) : (
           <NowPlayingView
@@ -420,8 +516,10 @@ export function App() {
               engine.requestAutoPlay();
               handleStep(1);
             }}
-            onMinimize={() => setViewMode('home')}
+            onMinimize={() => setViewMode(browseReturnView || 'home')}
             onSelectTrack={(item) => handlePlayTrack(item, true)}
+            onOpenArtist={handleOpenArtist}
+            onOpenAlbum={handleOpenAlbum}
             isFluid={isFluid}
             onToggleFluid={() => setIsFluid((v) => !v)}
             onRatingSaved={handleRatingSaved}
@@ -429,7 +527,7 @@ export function App() {
         )}
       </AnimatePresence>
 
-      {viewMode === 'home' && (
+      {viewMode !== 'player' && (
         <>
           <MiniPlayer
             track={currentTrack}
@@ -439,20 +537,26 @@ export function App() {
               engine.requestAutoPlay();
               handleStep(1);
             }}
-            onOpenFullscreen={() => setViewMode('player')}
+            onOpenFullscreen={openPlayerScreen}
           />
           <BottomNav
             viewMode={viewMode}
             onGoHome={() => {
+              setNavStack([]);
+              setBrowseReturnView('home');
               setViewMode('home');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onJumpLive={() => {
+              setNavStack([]);
+              setBrowseReturnView('home');
               setViewMode('home');
-              document.getElementById('section-live')?.scrollIntoView({ behavior: 'smooth' });
+              setTimeout(() => {
+                document.getElementById('section-live')?.scrollIntoView({ behavior: 'smooth' });
+              }, 80);
             }}
             onStartAutoMix={handleStartAutoMix}
-            onOpenPlayer={() => setViewMode('player')}
+            onOpenPlayer={openPlayerScreen}
           />
         </>
       )}
