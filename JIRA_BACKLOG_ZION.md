@@ -96,22 +96,22 @@ Objectif : rendre l'application installable sur smartphone et finaliser la docum
 - Type : Story / Mobile | Epic : ZION-EPIC-5 | Priorité : P1 | Estimation : 3 Story Points
 - Besoin : installer l'application sur smartphone depuis le navigateur et l'ouvrir en plein écran.
 - Critères d'acceptation :
-  - [ ] Fichier `manifest.json` valide avec icônes haute résolution et couleur de thème.
-  - [ ] Service Worker (`sw.js`) pour mettre en cache les assets statiques.
-  - [ ] Adaptation mobile complète (navigation basse accessible au pouce).
+  - [x] Fichier `manifest.json` valide avec icônes haute résolution et couleur de thème.
+  - [x] Service Worker (`sw.js`) pour mettre en cache les assets statiques.
+  - [x] Adaptation mobile complète (navigation basse accessible au pouce).
 
 #### ZION-9 : documentation finale et captures du suivi de projet
 - Type : Story / Docs | Epic : ZION-EPIC-1 | Priorité : P1 | Estimation : 2 Story Points
 - Besoin : documenter clairement l'architecture, les commandes Docker et l'avancement du tableau GitHub Projects dans le dépôt.
 - Critères d'acceptation :
-  - [ ] `README.md` complet avec badges, architecture et captures d'écran.
-  - [ ] Dossier `docs/jira/` contenant la roadmap et le récapitulatif des sprints.
+  - [x] `README.md` complet avec badges, architecture et captures d'écran.
+  - [x] Dossier `docs/jira/` contenant la roadmap et le récapitulatif des sprints.
 
 ## Matrice d'avancement
 
 | Statut | Signification | Tickets associés |
 | :--- | :--- | :--- |
-| À faire (To Do) | Spécifié, prêt à être codé | ZION-8, ZION-9 |
+| À faire (To Do) | Spécifié, prêt à être codé | *(Aucun)* |
 | En cours (In Progress) | En cours de développement | *(Aucun)* |
-| En revue (Code Review) | Pull Request ouverte, en attente de validation | ZION-7 |
-| Terminé (Done) | Mergé sur `main`, testé en CI | ZION-1, ZION-2, ZION-3, ZION-4, ZION-5, ZION-6 |
+| En revue (Code Review) | Pull Request ouverte, en attente de validation | *(Aucun)* |
+| Terminé (Done) | Mergé sur `main`, testé en CI | ZION-1, ZION-2, ZION-3, ZION-4, ZION-5, ZION-6, ZION-7, ZION-8, ZION-9 |
