@@ -150,7 +150,7 @@ final class ResolveController
         $matches = [];
         preg_match_all('/"videoId":"([a-zA-Z0-9_-]{11})"/', $html, $matches);
         $rawIds = array_values(array_unique($matches[1]));
-        $topIds = array_slice($rawIds, 0, 5);
+        $topIds = array_slice($rawIds, 0, 8);
 
         if ($topIds === []) {
             return null;
@@ -158,6 +158,8 @@ final class ResolveController
 
         $normTitle = self::normalizeAscii($title);
         $normArtist = self::normalizeAscii($artist);
+        $titleTokens = self::meaningfulTokens($normTitle);
+        $artistTokens = self::meaningfulTokens($normArtist);
         $scored = [];
 
         foreach ($topIds as $vid) {
@@ -176,23 +178,7 @@ final class ResolveController
 
             $mTitle = self::normalizeAscii((string) ($meta['title'] ?? ''));
             $mAuthor = self::normalizeAscii((string) ($meta['author_name'] ?? ''));
-            $score = 0;
-
-            if ($normTitle !== '' && str_contains($mTitle, $normTitle)) {
-                $score += 20;
-            }
-            if ($normArtist !== '' && (str_contains($mAuthor, $normArtist) || str_contains($mTitle, $normArtist))) {
-                $score += 15;
-            }
-            if (str_contains($mAuthor, 'topic')) {
-                $score += 12;
-            }
-            if (str_contains($mTitle, 'audio')) {
-                $score += 6;
-            }
-            if (str_contains($mTitle, 'live') && !str_contains($normTitle, 'live')) {
-                $score -= 8;
-            }
+            $score = self::scoreCandidate($mTitle, $mAuthor, $normTitle, $normArtist, $titleTokens, $artistTokens);
 
             $scored[] = ['id' => $vid, 'score' => $score];
         }
@@ -244,6 +230,100 @@ final class ResolveController
         $content = @file_get_contents($url, false, $ctx);
 
         return is_string($content) && $content !== '' ? $content : null;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function meaningfulTokens(string $normalized): array
+    {
+        if ($normalized === '') {
+            return [];
+        }
+        $parts = explode(' ', $normalized);
+        $tokens = [];
+        foreach ($parts as $p) {
+            if ($p !== '' && (strlen($p) >= 2 || ctype_digit($p))) {
+                $tokens[] = $p;
+            }
+        }
+
+        return $tokens;
+    }
+
+    /**
+     * @param array<int, string> $titleTokens
+     * @param array<int, string> $artistTokens
+     */
+    private static function scoreCandidate(
+        string $mTitle,
+        string $mAuthor,
+        string $normTitle,
+        string $normArtist,
+        array $titleTokens,
+        array $artistTokens
+    ): int {
+        $score = 0;
+        $titleMatched = false;
+
+        if ($normTitle !== '' && str_contains($mTitle, $normTitle)) {
+            $score += 45;
+            $titleMatched = true;
+            if ($mTitle === $normTitle) {
+                $score += 10;
+            }
+        } elseif ($titleTokens !== []) {
+            $hits = 0;
+            foreach ($titleTokens as $tok) {
+                if (str_contains($mTitle, $tok)) {
+                    $hits++;
+                }
+            }
+            if ($hits === count($titleTokens)) {
+                $score += 38;
+                $titleMatched = true;
+            } elseif ($hits > 0 && ($hits / count($titleTokens)) >= 0.6) {
+                $score += 18;
+                $titleMatched = true;
+            } else {
+                $score -= 30;
+            }
+        }
+
+        $combined = $mAuthor . ' ' . $mTitle;
+        if ($normArtist !== '' && str_contains($combined, $normArtist)) {
+            $score += 22;
+        } elseif ($artistTokens !== []) {
+            $aHits = 0;
+            foreach ($artistTokens as $tok) {
+                if (str_contains($combined, $tok)) {
+                    $aHits++;
+                }
+            }
+            if ($aHits > 0) {
+                $score += (int) round(18 * ($aHits / count($artistTokens)));
+            }
+        }
+
+        if ($titleMatched && str_contains($mAuthor, 'topic')) {
+            $score += 14;
+        }
+        if ($titleMatched && str_contains($mTitle, 'audio')) {
+            $score += 8;
+        }
+        if (str_contains($mTitle, 'live') && !str_contains($normTitle, 'live')) {
+            $score -= 10;
+        }
+        $unwantedTags = [
+            'cover', 'slowed', 'drumless', 'instrumental', 'karaoke', 'remix', 'sped up', 'nightcore', '8d',
+        ];
+        foreach ($unwantedTags as $tag) {
+            if (str_contains($mTitle, $tag) && !str_contains($normTitle, $tag)) {
+                $score -= 14;
+            }
+        }
+
+        return $score;
     }
 
     private static function normalizeAscii(string $input): string

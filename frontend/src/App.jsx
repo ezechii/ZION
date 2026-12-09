@@ -234,6 +234,13 @@ export function App() {
     } else if (!queue.some((item) => item.id === track.id)) {
       setQueue((prev) => [track, ...prev]);
     }
+    if (track.id === currentTrack?.id) {
+      if (!engine.isPlaying) {
+        engine.togglePlay();
+      }
+      if (openPlayer) setViewMode('player');
+      return;
+    }
     setCurrentTrack(track);
     engine.requestAutoPlay();
     if (openPlayer) setViewMode('player');
@@ -332,6 +339,7 @@ export function App() {
             duration={engine.duration}
             levels={engine.levels}
             audioError={engine.audioError}
+            playbackMode={engine.playbackMode}
             volume={volume}
             eqPreset={eqPreset}
             onChangeVolume={setVolume}
@@ -361,7 +369,10 @@ export function App() {
             track={currentTrack}
             isPlaying={engine.isPlaying}
             onTogglePlay={engine.togglePlay}
-            onNext={() => handleStep(1)}
+            onNext={() => {
+              engine.requestAutoPlay();
+              handleStep(1);
+            }}
             onOpenFullscreen={() => setViewMode('player')}
           />
           <BottomNav

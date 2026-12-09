@@ -47,6 +47,7 @@ export function useYouTubePlayer({ containerId, volume, onEnded }) {
   const candidateIdxRef = useRef(0);
   const pendingLoadRef = useRef(null);
   const pollRef = useRef(null);
+  const kickTimerRef = useRef(null);
 
   const [isReady, setIsReady] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -75,6 +76,11 @@ export function useYouTubePlayer({ containerId, volume, onEnded }) {
     const player = playerRef.current;
     if (!player || !readyRef.current || !videoId) return;
 
+    if (kickTimerRef.current) {
+      clearTimeout(kickTimerRef.current);
+      kickTimerRef.current = null;
+    }
+
     setActiveVideoId(videoId);
     setError(null);
     setCurrentTime(0);
@@ -85,6 +91,19 @@ export function useYouTubePlayer({ containerId, volume, onEnded }) {
       if (autoPlay) {
         setIsBuffering(true);
         player.loadVideoById({ videoId, startSeconds: 0 });
+        kickTimerRef.current = setTimeout(() => {
+          kickTimerRef.current = null;
+          const p = playerRef.current;
+          if (!p || !readyRef.current) return;
+          try {
+            const st = p.getPlayerState?.();
+            if (st === -1 || st === 5) {
+              p.playVideo();
+            }
+          } catch {
+            // Ignore transient state errors
+          }
+        }, 1400);
       } else {
         setIsBuffering(false);
         player.cueVideoById({ videoId, startSeconds: 0 });
@@ -136,6 +155,15 @@ export function useYouTubePlayer({ containerId, volume, onEnded }) {
             onStateChange: (ev) => {
               if (disposed) return;
               const state = ev.data;
+              if (
+                kickTimerRef.current &&
+                (state === YT.PlayerState.PLAYING ||
+                  state === YT.PlayerState.PAUSED ||
+                  state === YT.PlayerState.ENDED)
+              ) {
+                clearTimeout(kickTimerRef.current);
+                kickTimerRef.current = null;
+              }
               if (state === YT.PlayerState.PLAYING) {
                 setIsPlaying(true);
                 setIsBuffering(false);
@@ -185,6 +213,10 @@ export function useYouTubePlayer({ containerId, volume, onEnded }) {
       disposed = true;
       readyRef.current = false;
       if (pollRef.current) clearInterval(pollRef.current);
+      if (kickTimerRef.current) {
+        clearTimeout(kickTimerRef.current);
+        kickTimerRef.current = null;
+      }
       if (playerRef.current && typeof playerRef.current.destroy === 'function') {
         try {
           playerRef.current.destroy();
@@ -269,6 +301,10 @@ export function useYouTubePlayer({ containerId, volume, onEnded }) {
 
   const stop = useCallback(() => {
     pendingLoadRef.current = null;
+    if (kickTimerRef.current) {
+      clearTimeout(kickTimerRef.current);
+      kickTimerRef.current = null;
+    }
     const player = playerRef.current;
     if (player && readyRef.current) {
       try {

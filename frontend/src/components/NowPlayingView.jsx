@@ -32,6 +32,7 @@ export function NowPlayingView({
   duration,
   levels,
   audioError,
+  playbackMode = 'youtube_full',
   volume,
   eqPreset,
   onChangeVolume,
@@ -238,7 +239,11 @@ export function NowPlayingView({
               <div className="flex items-center gap-2">
                 <AudioVisualizer levels={levels} accent={theme.accent} isPlaying={isPlaying} />
                 <span className="px-3 py-0.5 rounded-full bg-white/15 text-[10px] tracking-widest uppercase font-bold text-white/90">
-                  {track.is_live ? 'FLAC LIVE · 16-BIT' : 'INTÉGRAL · YOUTUBE'}
+                  {track.is_live
+                    ? 'FLAC LIVE · 16-BIT'
+                    : playbackMode === 'preview_fallback'
+                      ? 'EXTRAIT · RESTREINT PAR LE LABEL'
+                      : 'INTÉGRAL · YOUTUBE'}
                 </span>
               </div>
 

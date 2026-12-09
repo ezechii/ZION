@@ -2,7 +2,7 @@ import { FALLBACK_GENRES, FALLBACK_MOODS, FALLBACK_TRACKS } from '../data/fallba
 
 const LOCAL_RATINGS_KEY = 'zion_local_ratings_v1';
 const LOCAL_SANCTUARY_TRACKS_KEY = 'zion_local_sanctuary_tracks_v2';
-const LOCAL_YT_CACHE_KEY = 'zion_yt_resolutions_v2';
+const LOCAL_YT_CACHE_KEY = 'zion_yt_resolutions_v4';
 const LOCAL_YT_API_KEY = 'zion_youtube_api_key_v2';
 
 function readJsonStorage(key, fallback) {
@@ -174,7 +174,9 @@ export async function resolveYouTubeTrack(track) {
     };
   }
 
-  const cacheKey = `${(track.artiste || '').toLowerCase().trim()}::${(track.titre || '').toLowerCase().trim()}`;
+  const cacheKey = track.deezer_id
+    ? `dz:${track.deezer_id}`
+    : `${(track.artiste || '').toLowerCase().trim()}::${(track.titre || '').toLowerCase().trim()}`;
   const localCache = readJsonStorage(LOCAL_YT_CACHE_KEY, {});
   if (localCache[cacheKey]?.video_id) {
     return localCache[cacheKey];

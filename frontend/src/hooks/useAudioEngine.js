@@ -19,6 +19,15 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
   const isLive = Boolean(track?.is_live);
   const liveUrl = isLive ? track?.stream_url || track?.source_url || null : null;
 
+  const trackId = track?.id ?? null;
+  const trackArtist = track?.artiste ?? '';
+  const trackTitle = track?.titre ?? '';
+  const trackDeezerId = track?.deezer_id ?? null;
+  const trackYoutubeId = track?.youtube_video_id ?? null;
+
+  const trackRef = useRef(track);
+  trackRef.current = track;
+
   const audioRef = useRef(null);
   const ctxRef = useRef(null);
   const analyserRef = useRef(null);
@@ -28,6 +37,7 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
   const shouldAutoPlayRef = useRef(false);
   const loadedLiveUrlRef = useRef(null);
   const resolvedTrackKeyRef = useRef(null);
+  const resolveReqIdRef = useRef(0);
 
   const [liveIsPlaying, setLiveIsPlaying] = useState(false);
   const [liveIsBuffering, setLiveIsBuffering] = useState(false);
@@ -37,6 +47,8 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
 
   const [resolvingYt, setResolvingYt] = useState(false);
   const [resolveError, setResolveError] = useState(null);
+  const [usingPreviewFallback, setUsingPreviewFallback] = useState(false);
+  const [retryTrigger, setRetryTrigger] = useState(0);
   const [levels, setLevels] = useState(IDLE_BARS.map((v) => v * 0.45));
 
   useEffect(() => {
@@ -53,6 +65,20 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
     volume,
     onEnded: handleYtEnded,
   });
+
+  const {
+    isPlaying: ytIsPlaying,
+    isBuffering: ytIsBuffering,
+    currentTime: ytCurrentTime,
+    duration: ytDuration,
+    error: ytError,
+    activeVideoId: ytActiveVideoId,
+    loadCandidates: ytLoadCandidates,
+    play: ytPlay,
+    pause: ytPause,
+    stop: ytStop,
+    seekTo: ytSeekTo,
+  } = yt;
 
   const ensureWebAudio = useCallback(
     (audioEl) => {
@@ -193,15 +219,18 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
     filters.high.gain.value = preset.high;
   }, [eqPreset]);
 
-  // Bascule propre entre moteur Live FLAC et moteur YouTube Intégral lors du changement de morceau
+  // Bascule propre entre moteur Live FLAC et moteur YouTube Intégral
+  // Utilise uniquement des primitives + callbacks stables + reqId monotone (évite toute annulation sur re-render)
   useEffect(() => {
     const el = audioRef.current;
 
     if (isLive) {
+      resolveReqIdRef.current += 1;
       resolvedTrackKeyRef.current = null;
       setResolvingYt(false);
       setResolveError(null);
-      yt.stop();
+      setUsingPreviewFallback(false);
+      ytStop();
 
       if (!el) return;
       if (loadedLiveUrlRef.current === liveUrl) return;
@@ -238,45 +267,91 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
       setLiveIsBuffering(false);
     }
 
-    if (!track) return;
-    const trackKey = `${track.id}::${track.artiste}::${track.titre}`;
+    if (!trackId) return;
+    const trackKey = `${trackId}::${trackArtist}::${trackTitle}::${trackYoutubeId || ''}`;
     if (resolvedTrackKeyRef.current === trackKey) return;
     resolvedTrackKeyRef.current = trackKey;
 
-    let cancelled = false;
+    const reqId = ++resolveReqIdRef.current;
     const autoPlayRequested = shouldAutoPlayRef.current;
     shouldAutoPlayRef.current = false;
 
     setResolveError(null);
+    setUsingPreviewFallback(false);
     setResolvingYt(true);
 
-    resolveYouTubeTrack(track).then((resolved) => {
-      if (cancelled) return;
-      setResolvingYt(false);
-      const candidates = resolved?.candidates?.length
-        ? resolved.candidates
-        : resolved?.video_id
-          ? [resolved.video_id]
-          : [];
-
-      if (candidates.length === 0) {
-        yt.stop();
-        setResolveError('Impossible de résoudre le flux intégral pour ce morceau.');
-        return;
-      }
-
-      yt.loadCandidates(candidates, autoPlayRequested);
-    });
-
-    return () => {
-      cancelled = true;
+    const activeTrackSnapshot = trackRef.current || {
+      id: trackId,
+      artiste: trackArtist,
+      titre: trackTitle,
+      deezer_id: trackDeezerId,
+      youtube_video_id: trackYoutubeId,
     };
-  }, [track, isLive, liveUrl, startLivePlayback, yt]);
+
+    const activatePreviewFallback = (reasonMessage) => {
+      const previewUrl = trackRef.current?.preview_url || null;
+      if (previewUrl && el) {
+        ytStop();
+        setUsingPreviewFallback(true);
+        setResolveError(null);
+        loadedLiveUrlRef.current = previewUrl;
+        el.crossOrigin = 'anonymous';
+        el.src = previewUrl;
+        el.load();
+        if (autoPlayRequested) {
+          startLivePlayback();
+        }
+        return true;
+      }
+      setResolveError(reasonMessage);
+      return false;
+    };
+
+    resolveYouTubeTrack(activeTrackSnapshot)
+      .then((resolved) => {
+        if (reqId !== resolveReqIdRef.current) return;
+        setResolvingYt(false);
+
+        const candidates = resolved?.candidates?.length
+          ? resolved.candidates
+          : resolved?.video_id
+            ? [resolved.video_id]
+            : [];
+
+        if (candidates.length === 0) {
+          resolvedTrackKeyRef.current = null;
+          ytStop();
+          activatePreviewFallback('Impossible de résoudre le flux intégral pour ce morceau.');
+          return;
+        }
+
+        ytLoadCandidates(candidates, autoPlayRequested);
+      })
+      .catch(() => {
+        if (reqId !== resolveReqIdRef.current) return;
+        resolvedTrackKeyRef.current = null;
+        setResolvingYt(false);
+        ytStop();
+        activatePreviewFallback('Erreur lors de la résolution du flux intégral.');
+      });
+  }, [
+    trackId,
+    trackArtist,
+    trackTitle,
+    trackDeezerId,
+    trackYoutubeId,
+    isLive,
+    liveUrl,
+    startLivePlayback,
+    ytLoadCandidates,
+    ytStop,
+    retryTrigger,
+  ]);
 
   // Pré-résolution silencieuse du morceau suivant dans la file pour un enchaînement instantané
   useEffect(() => {
-    if (!track || isLive || !Array.isArray(queue) || queue.length < 2) return undefined;
-    const idx = queue.findIndex((t) => t.id === track.id);
+    if (!trackId || isLive || !Array.isArray(queue) || queue.length < 2) return undefined;
+    const idx = queue.findIndex((t) => t.id === trackId);
     if (idx === -1) return undefined;
     const nextTrack = queue[(idx + 1) % queue.length];
     if (!nextTrack || nextTrack.is_live || nextTrack.youtube_video_id) return undefined;
@@ -286,13 +361,30 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
     }, 1500);
 
     return () => clearTimeout(timer);
-  }, [track, isLive, queue]);
+  }, [trackId, isLive, queue]);
 
-  const isPlaying = isLive ? liveIsPlaying : yt.isPlaying;
-  const isBuffering = isLive ? liveIsBuffering : resolvingYt || yt.isBuffering;
-  const currentTime = isLive ? liveCurrentTime : yt.currentTime;
-  const duration = isLive ? liveDuration : yt.duration > 0 ? yt.duration : track?.duree_secondes || 0;
-  const audioError = isLive ? liveError : resolveError || yt.error;
+  // Repli automatique sur l'extrait audio Deezer/iTunes si tous les candidats YouTube sont bloqués par le label
+  useEffect(() => {
+    if (isLive || !ytError || usingPreviewFallback) return;
+    const previewUrl = trackRef.current?.preview_url || null;
+    const el = audioRef.current;
+    if (!previewUrl || !el) return;
+
+    setUsingPreviewFallback(true);
+    setResolveError(null);
+    loadedLiveUrlRef.current = previewUrl;
+    el.crossOrigin = 'anonymous';
+    el.src = previewUrl;
+    el.load();
+    startLivePlayback();
+  }, [isLive, ytError, usingPreviewFallback, startLivePlayback]);
+
+  const useHtml5Engine = isLive || usingPreviewFallback;
+  const isPlaying = useHtml5Engine ? liveIsPlaying : ytIsPlaying;
+  const isBuffering = useHtml5Engine ? liveIsBuffering : resolvingYt || ytIsBuffering;
+  const currentTime = useHtml5Engine ? liveCurrentTime : ytCurrentTime;
+  const duration = useHtml5Engine ? liveDuration : ytDuration > 0 ? ytDuration : track?.duree_secondes || 0;
+  const audioError = useHtml5Engine ? liveError : resolveError || ytError;
 
   // Visualiseur FFT réel sur Live FLAC, onde organique douce sur YouTube Intégral
   useEffect(() => {
@@ -333,10 +425,11 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
   }, [isPlaying, isLive]);
 
   const togglePlay = useCallback(async () => {
-    if (isLive) {
+    if (isLive || usingPreviewFallback) {
       const el = audioRef.current;
-      if (!el || !liveUrl) {
-        setLiveError('Flux radio en cours de chargement…');
+      const targetUrl = isLive ? liveUrl : trackRef.current?.preview_url || null;
+      if (!el || !targetUrl) {
+        setLiveError('Flux audio en cours de chargement…');
         return;
       }
       if (el.paused) {
@@ -352,22 +445,36 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
       return;
     }
 
-    if (yt.isPlaying) {
-      yt.pause();
-    } else {
-      yt.play();
+    if (!ytActiveVideoId) {
+      resolvedTrackKeyRef.current = null;
+      shouldAutoPlayRef.current = true;
+      setRetryTrigger((v) => v + 1);
+      return;
     }
-  }, [isLive, liveUrl, startLivePlayback, resolvingYt, yt]);
+
+    if (ytIsPlaying) {
+      ytPause();
+    } else {
+      ytPlay();
+    }
+  }, [isLive, usingPreviewFallback, liveUrl, startLivePlayback, resolvingYt, ytActiveVideoId, ytIsPlaying, ytPause, ytPlay]);
 
   const seekToPercent = useCallback(
     (pct) => {
       if (isLive) return;
-      const total = yt.duration > 0 ? yt.duration : track?.duree_secondes || 0;
+      if (usingPreviewFallback) {
+        const el = audioRef.current;
+        if (el && Number.isFinite(el.duration) && el.duration > 0) {
+          el.currentTime = Math.max(0, Math.min(el.duration, (pct / 100) * el.duration));
+        }
+        return;
+      }
+      const total = ytDuration > 0 ? ytDuration : trackRef.current?.duree_secondes || 0;
       if (total <= 0) return;
       const target = Math.max(0, Math.min(total, (pct / 100) * total));
-      yt.seekTo(target);
+      ytSeekTo(target);
     },
-    [isLive, yt, track]
+    [isLive, usingPreviewFallback, ytDuration, ytSeekTo]
   );
 
   const requestAutoPlay = useCallback(() => {
@@ -381,8 +488,8 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
     duration,
     levels,
     audioError,
-    playbackMode: isLive ? 'live_flac' : 'youtube_full',
-    activeVideoId: isLive ? null : yt.activeVideoId,
+    playbackMode: isLive ? 'live_flac' : usingPreviewFallback ? 'preview_fallback' : 'youtube_full',
+    activeVideoId: useHtml5Engine ? null : ytActiveVideoId,
     togglePlay,
     seekToPercent,
     requestAutoPlay,
