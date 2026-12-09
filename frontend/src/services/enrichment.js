@@ -1,6 +1,7 @@
 const mediaCache = new Map();
 const lyricsCache = new Map();
 const catalogCache = new Map();
+const audiusCache = new Map();
 
 export const LIVE_FLAC_STATIONS = [
   {
@@ -456,6 +457,77 @@ export async function enrichTrackMedia(track) {
   const finalResult = result.artworkUrl || result.previewUrl || result.deezerId ? result : null;
   mediaCache.set(key, finalResult);
   return finalResult;
+}
+
+/**
+ * Recherche un flux MP3 320 kbps gratuit et officiel sur Audius v1 si le morceau y est distribué.
+ */
+export async function lookupAudiusStream(track) {
+  if (!track || track.is_live || track.is_local_file || !track.artiste || !track.titre) {
+    return null;
+  }
+
+  const key = `${normalizeText(track.artiste)}::${normalizeText(track.titre)}`;
+  if (audiusCache.has(key)) {
+    return audiusCache.get(key);
+  }
+
+  try {
+    const query = encodeURIComponent(`${track.artiste} ${track.titre}`);
+    const res = await fetch(`https://api.audius.co/v1/tracks/search?query=${query}&app_name=ZION`, {
+      signal: AbortSignal.timeout(2500),
+    });
+    if (!res.ok) {
+      audiusCache.set(key, null);
+      return null;
+    }
+
+    const payload = await res.json();
+    const list = payload?.data || [];
+    const expTitle = normalizeText(track.titre);
+
+    for (const item of list) {
+      if (!item?.id || !item.is_streamable) continue;
+      if (!artistMatches(track.artiste, item.user?.name)) continue;
+
+      const candTitle = normalizeText(item.title);
+      if (!candTitle) continue;
+      const strongTitleMatch =
+        candTitle === expTitle ||
+        (expTitle.length >= 4 && (candTitle.includes(expTitle) || expTitle.includes(candTitle)));
+      if (!strongTitleMatch) continue;
+
+      let rejectsVariant = false;
+      for (const tag of ['remix', 'cover', 'slowed', 'instrumental', 'nightcore', 'live']) {
+        if (candTitle.includes(tag) && !expTitle.includes(tag)) {
+          rejectsVariant = true;
+          break;
+        }
+      }
+      if (rejectsVariant) continue;
+
+      if (
+        track.duree_secondes > 0 &&
+        item.duration > 0 &&
+        Math.abs(Number(item.duration) - Number(track.duree_secondes)) > 25
+      ) {
+        continue;
+      }
+
+      const found = {
+        streamUrl: `https://api.audius.co/v1/tracks/${encodeURIComponent(item.id)}/stream?app_name=ZION`,
+        source: 'audius_320',
+        duration: Number(item.duration) || track.duree_secondes || 210,
+      };
+      audiusCache.set(key, found);
+      return found;
+    }
+
+    audiusCache.set(key, null);
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 function parseLrc(lrcText) {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { resolveYouTubeTrack } from '../services/api';
+import { lookupAudiusStream } from '../services/enrichment';
 import { useYouTubePlayer } from './useYouTubePlayer';
 
 export const EQ_PRESETS = {
@@ -11,13 +12,48 @@ export const EQ_PRESETS = {
 const IDLE_BARS = [0.22, 0.38, 0.55, 0.42, 0.68, 0.5, 0.78, 0.62, 0.48, 0.72, 0.44, 0.3];
 
 /**
- * Moteur audio hybride ZION V2 :
- * - Flux directs (`is_live` / radios FLAC) : HTML5 <audio> + Web Audio EQ 3 bandes + FFT réel
- * - Morceaux du catalogue (Sanctuaire & catalogue mondial Deezer) : YouTube IFrame API intégral
+ * Calcul du volume effectif avec fondu sonore doux Auto-Mix V2 :
+ * - fondu de sortie progressif sur les 5 dernières secondes d'un titre intégral
+ * - fondu d'entrée progressif sur les 1,8 premières secondes en mode Auto-Mix
  */
-export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, ytContainerId }) {
+function computeEffectiveVolume(baseVolume, isPlaying, isLive, currentTime, duration, autoMixActive) {
+  if (!isPlaying || isLive || duration <= 45) {
+    return baseVolume;
+  }
+
+  let factor = 1;
+  const remaining = duration - currentTime;
+  if (remaining > 0 && remaining <= 5) {
+    factor = Math.min(factor, Math.max(0.15, remaining / 5));
+  }
+  if (autoMixActive && currentTime >= 0 && currentTime < 1.8) {
+    factor = Math.min(factor, 0.25 + 0.75 * (currentTime / 1.8));
+  }
+
+  return Math.max(0, Math.min(100, Math.round(baseVolume * factor)));
+}
+
+/**
+ * Moteur audio multi-sources ZION V2 :
+ * 1. Fichiers locaux Lossless (`local_lossless`) : HTML5 <audio> + Web Audio EQ 3 bandes + FFT réel
+ * 2. Radios FLAC Live (`live_flac`) : HTML5 <audio> + Web Audio EQ 3 bandes + FFT réel
+ * 3. Audius 320 kbps (`audius_320`) : HTML5 <audio> + Web Audio EQ 3 bandes + FFT réel
+ * 4. Catalogue mondial YouTube vérifié /embed/ (`youtube_full`) : YouTube IFrame API intégral
+ * 5. Repli gracieux (`preview_fallback`) si aucune source complète n'est intégrable
+ */
+export function useAudioEngine({
+  track,
+  queue = [],
+  volume,
+  eqPreset,
+  autoMixActive = false,
+  onEnded,
+  ytContainerId,
+}) {
   const isLive = Boolean(track?.is_live);
-  const liveUrl = isLive ? track?.stream_url || track?.source_url || null : null;
+  const isLocalFile = Boolean(track?.is_local_file);
+  const directHtml5Url =
+    isLive || isLocalFile ? track?.stream_url || track?.source_url || null : null;
 
   const trackId = track?.id ?? null;
   const trackArtist = track?.artiste ?? '';
@@ -35,19 +71,26 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
   const rafRef = useRef(null);
   const onEndedRef = useRef(onEnded);
   const shouldAutoPlayRef = useRef(false);
-  const loadedLiveUrlRef = useRef(null);
+  const loadedHtml5UrlRef = useRef(null);
   const resolvedTrackKeyRef = useRef(null);
   const resolveReqIdRef = useRef(0);
+  const freshRetriedForTrackRef = useRef(null);
+  const eqPresetRef = useRef(eqPreset);
+  eqPresetRef.current = eqPreset;
+  const audiusStreamUrlRef = useRef(null);
+  const pendingYtCandidatesRef = useRef([]);
+  const ytLoadCandidatesRef = useRef(null);
 
-  const [liveIsPlaying, setLiveIsPlaying] = useState(false);
-  const [liveIsBuffering, setLiveIsBuffering] = useState(false);
-  const [liveCurrentTime, setLiveCurrentTime] = useState(0);
-  const [liveDuration, setLiveDuration] = useState(0);
-  const [liveError, setLiveError] = useState(null);
+  const [html5IsPlaying, setHtml5IsPlaying] = useState(false);
+  const [html5IsBuffering, setHtml5IsBuffering] = useState(false);
+  const [html5CurrentTime, setHtml5CurrentTime] = useState(0);
+  const [html5Duration, setHtml5Duration] = useState(0);
+  const [html5Error, setHtml5Error] = useState(null);
 
-  const [resolvingYt, setResolvingYt] = useState(false);
-  const [resolveError, setResolveError] = useState(null);
+  const [audiusStreamUrl, setAudiusStreamUrl] = useState(null);
   const [usingPreviewFallback, setUsingPreviewFallback] = useState(false);
+  const [resolvingSource, setResolvingSource] = useState(false);
+  const [resolveError, setResolveError] = useState(null);
   const [retryTrigger, setRetryTrigger] = useState(0);
   const [levels, setLevels] = useState(IDLE_BARS.map((v) => v * 0.45));
 
@@ -60,7 +103,7 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
     if (onEndedRef.current) onEndedRef.current();
   }, []);
 
-  const yt = useYouTubePlayer({
+  const ytProbeHook = useYouTubePlayer({
     containerId: ytContainerId,
     volume,
     onEnded: handleYtEnded,
@@ -78,7 +121,34 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
     pause: ytPause,
     stop: ytStop,
     seekTo: ytSeekTo,
-  } = yt;
+  } = ytProbeHook;
+
+  const useHtml5Engine = isLive || isLocalFile || Boolean(audiusStreamUrl) || usingPreviewFallback;
+  const isPlaying = useHtml5Engine ? html5IsPlaying : ytIsPlaying;
+  const isBuffering = useHtml5Engine ? html5IsBuffering : resolvingSource || ytIsBuffering;
+  const currentTime = useHtml5Engine ? html5CurrentTime : ytCurrentTime;
+  const duration = useHtml5Engine
+    ? html5Duration > 0
+      ? html5Duration
+      : track?.duree_secondes || 0
+    : ytDuration > 0
+      ? ytDuration
+      : track?.duree_secondes || 0;
+  const audioError = useHtml5Engine ? html5Error : resolveError || ytError;
+
+  const effectiveVolume = computeEffectiveVolume(
+    volume,
+    isPlaying,
+    isLive,
+    currentTime,
+    duration,
+    autoMixActive
+  );
+
+  // Réapplique le volume lissé (fondu Auto-Mix) sur les deux moteurs
+  useYouTubePlayerVolumeSync(ytProbeHook, !useHtml5Engine, effectiveVolume);
+  audiusStreamUrlRef.current = audiusStreamUrl;
+  ytLoadCandidatesRef.current = ytLoadCandidates;
 
   const ensureWebAudio = useCallback(
     (audioEl) => {
@@ -116,7 +186,7 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
         analyserRef.current = analyser;
         filtersRef.current = { low, mid, high };
 
-        const preset = EQ_PRESETS[eqPreset] || EQ_PRESETS.warm_jazz;
+        const preset = EQ_PRESETS[eqPresetRef.current] || EQ_PRESETS.warm_jazz;
         low.gain.value = preset.low;
         mid.gain.value = preset.mid;
         high.gain.value = preset.high;
@@ -124,10 +194,10 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
         // Fallback lecture native si AudioContext bloqué
       }
     },
-    [eqPreset]
+    []
   );
 
-  const startLivePlayback = useCallback(async () => {
+  const startHtml5Playback = useCallback(async () => {
     const el = audioRef.current;
     if (!el || !el.src) return;
     ensureWebAudio(el);
@@ -139,45 +209,51 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
       }
     }
     try {
-      setLiveIsBuffering(true);
-      setLiveError(null);
+      setHtml5IsBuffering(true);
+      setHtml5Error(null);
       await el.play();
     } catch {
-      setLiveIsBuffering(false);
-      setLiveIsPlaying(false);
-      setLiveError('Clique sur Lecture pour démarrer le flux direct.');
+      setHtml5IsBuffering(false);
+      setHtml5IsPlaying(false);
+      setHtml5Error('Clique sur Lecture pour démarrer l’audio dans le navigateur.');
     }
   }, [ensureWebAudio]);
 
-  // Crée l'élément <audio> HTML5 UNE SEULE FOIS au montage (pour les radios FLAC)
+  // Élément <audio> HTML5 unique (fichiers locaux, radios FLAC, Audius 320 kbps, repli aperçu)
   useEffect(() => {
     const el = new Audio();
     el.preload = 'metadata';
     el.crossOrigin = 'anonymous';
     audioRef.current = el;
 
-    const handleTime = () => setLiveCurrentTime(el.currentTime || 0);
+    const handleTime = () => setHtml5CurrentTime(el.currentTime || 0);
     const handleMeta = () => {
-      setLiveDuration(Number.isFinite(el.duration) ? el.duration : 0);
-      setLiveIsBuffering(false);
+      setHtml5Duration(Number.isFinite(el.duration) ? el.duration : 0);
+      setHtml5IsBuffering(false);
     };
-    const handleWaiting = () => setLiveIsBuffering(true);
+    const handleWaiting = () => setHtml5IsBuffering(true);
     const handlePlaying = () => {
-      setLiveIsPlaying(true);
-      setLiveIsBuffering(false);
-      setLiveError(null);
+      setHtml5IsPlaying(true);
+      setHtml5IsBuffering(false);
+      setHtml5Error(null);
     };
-    const handlePause = () => setLiveIsPlaying(false);
+    const handlePause = () => setHtml5IsPlaying(false);
     const handleEnded = () => {
-      setLiveIsPlaying(false);
+      setHtml5IsPlaying(false);
       shouldAutoPlayRef.current = true;
       if (onEndedRef.current) onEndedRef.current();
     };
     const handleError = () => {
-      setLiveIsBuffering(false);
-      setLiveIsPlaying(false);
+      setHtml5IsBuffering(false);
+      setHtml5IsPlaying(false);
+      if (audiusStreamUrlRef.current && pendingYtCandidatesRef.current.length > 0 && ytLoadCandidatesRef.current) {
+        setAudiusStreamUrl(null);
+        setHtml5Error(null);
+        ytLoadCandidatesRef.current(pendingYtCandidatesRef.current, true);
+        return;
+      }
       if (el.getAttribute('src')) {
-        setLiveError('Flux radio indisponible sur ce réseau.');
+        setHtml5Error('Flux audio indisponible sur ce réseau.');
       }
     };
 
@@ -203,12 +279,12 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
     };
   }, []);
 
-  // Synchronise volume et EQ sur le moteur HTML5 Live
+  // Synchronise le volume HTML5 (avec fondu Auto-Mix V2) et le preset EQ 3 bandes
   useEffect(() => {
     if (audioRef.current) {
-      audioRef.current.volume = Math.max(0, Math.min(1, volume / 100));
+      audioRef.current.volume = Math.max(0, Math.min(1, effectiveVolume / 100));
     }
-  }, [volume]);
+  }, [effectiveVolume]);
 
   useEffect(() => {
     const filters = filtersRef.current;
@@ -219,74 +295,85 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
     filters.high.gain.value = preset.high;
   }, [eqPreset]);
 
-  // Bascule propre entre moteur Live FLAC et moteur YouTube Intégral
-  // Utilise uniquement des primitives + callbacks stables + reqId monotone (évite toute annulation sur re-render)
+  // Orchestrateur multi-sources au changement de piste
   useEffect(() => {
     const el = audioRef.current;
 
-    if (isLive) {
+    if (isLive || isLocalFile) {
       resolveReqIdRef.current += 1;
       resolvedTrackKeyRef.current = null;
-      setResolvingYt(false);
+      freshRetriedForTrackRef.current = null;
+      pendingYtCandidatesRef.current = [];
+      setResolvingSource(false);
       setResolveError(null);
+      setAudiusStreamUrl(null);
       setUsingPreviewFallback(false);
       ytStop();
 
       if (!el) return;
-      if (loadedLiveUrlRef.current === liveUrl) {
+      if (loadedHtml5UrlRef.current === directHtml5Url) {
         if (shouldAutoPlayRef.current) {
           shouldAutoPlayRef.current = false;
-          startLivePlayback();
+          startHtml5Playback();
         }
         return;
       }
-      loadedLiveUrlRef.current = liveUrl;
-      setLiveError(null);
-      setLiveCurrentTime(0);
-      setLiveDuration(0);
 
-      if (!liveUrl) {
+      loadedHtml5UrlRef.current = directHtml5Url;
+      setHtml5Error(null);
+      setHtml5CurrentTime(0);
+      setHtml5Duration(0);
+
+      if (!directHtml5Url) {
         el.pause();
         el.removeAttribute('src');
-        setLiveIsPlaying(false);
+        setHtml5IsPlaying(false);
         return;
       }
 
-      el.crossOrigin = 'anonymous';
-      el.src = liveUrl;
+      // Les fichiers locaux blob: ne nécessitent pas crossOrigin
+      if (directHtml5Url.startsWith('blob:')) {
+        el.removeAttribute('crossorigin');
+      } else {
+        el.crossOrigin = 'anonymous';
+      }
+      el.src = directHtml5Url;
       el.load();
 
       if (shouldAutoPlayRef.current) {
         shouldAutoPlayRef.current = false;
-        startLivePlayback();
+        startHtml5Playback();
       }
       return;
     }
 
-    // Mode morceau intégral YouTube : coupe impérativement le lecteur HTML5 Live
-    if (el && loadedLiveUrlRef.current) {
-      loadedLiveUrlRef.current = null;
+    // Coupe l'éventuel flux HTML5 précédent avant de résoudre le titre catalogue
+    if (el && loadedHtml5UrlRef.current) {
+      loadedHtml5UrlRef.current = null;
       el.pause();
       el.removeAttribute('src');
       el.load();
-      setLiveIsPlaying(false);
-      setLiveIsBuffering(false);
+      setHtml5IsPlaying(false);
+      setHtml5IsBuffering(false);
     }
 
     if (!trackId) return;
     const trackKey = `${trackId}::${trackArtist}::${trackTitle}::${trackYoutubeId || ''}`;
     if (resolvedTrackKeyRef.current === trackKey) return;
     resolvedTrackKeyRef.current = trackKey;
+    freshRetriedForTrackRef.current = null;
 
     const reqId = ++resolveReqIdRef.current;
     const autoPlayRequested = shouldAutoPlayRef.current;
     shouldAutoPlayRef.current = false;
 
+    pendingYtCandidatesRef.current = [];
     setResolveError(null);
+    setAudiusStreamUrl(null);
     setUsingPreviewFallback(false);
-    setResolvingYt(true);
+    setResolvingSource(true);
 
-    const activeTrackSnapshot = trackRef.current || {
+    const snapshot = trackRef.current || {
       id: trackId,
       artiste: trackArtist,
       titre: trackTitle,
@@ -294,44 +381,50 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
       youtube_video_id: trackYoutubeId,
     };
 
-    const activatePreviewFallback = (reasonMessage) => {
-      const previewUrl = trackRef.current?.preview_url || null;
-      if (previewUrl && el) {
-        ytStop();
-        setUsingPreviewFallback(true);
-        setResolveError(null);
-        loadedLiveUrlRef.current = previewUrl;
-        el.crossOrigin = 'anonymous';
-        el.src = previewUrl;
-        el.load();
-        if (autoPlayRequested || shouldAutoPlayRef.current) {
-          shouldAutoPlayRef.current = false;
-          startLivePlayback();
-        }
-        return true;
+    const activateHtml5Stream = (url, isFallbackPreview = false, autoPlayFlag = false) => {
+      if (!el || !url) return false;
+      ytStop();
+      setAudiusStreamUrl(isFallbackPreview ? null : url);
+      setUsingPreviewFallback(isFallbackPreview);
+      setResolveError(null);
+      loadedHtml5UrlRef.current = url;
+      el.crossOrigin = 'anonymous';
+      el.src = url;
+      el.load();
+      if (autoPlayFlag) {
+        startHtml5Playback();
       }
-      setResolveError(reasonMessage);
-      return false;
+      return true;
     };
 
-    resolveYouTubeTrack(activeTrackSnapshot)
-      .then((resolved) => {
+    Promise.all([lookupAudiusStream(snapshot), resolveYouTubeTrack(snapshot)])
+      .then(([audiusMatch, ytResolved]) => {
         if (reqId !== resolveReqIdRef.current) return;
-        setResolvingYt(false);
+        setResolvingSource(false);
 
         const shouldPlayNow = autoPlayRequested || shouldAutoPlayRef.current;
         shouldAutoPlayRef.current = false;
 
-        const candidates = resolved?.candidates?.length
-          ? resolved.candidates
-          : resolved?.video_id
-            ? [resolved.video_id]
+        const candidates = ytResolved?.candidates?.length
+          ? ytResolved.candidates
+          : ytResolved?.video_id
+            ? [ytResolved.video_id]
             : [];
+        pendingYtCandidatesRef.current = candidates;
+
+        // Priorité Hi-Fi : si le morceau studio exact existe sur Audius 320 kbps, on l'utilise en HTML5 + EQ
+        if (audiusMatch?.streamUrl && el) {
+          activateHtml5Stream(audiusMatch.streamUrl, false, shouldPlayNow);
+          return;
+        }
 
         if (candidates.length === 0) {
           resolvedTrackKeyRef.current = null;
           ytStop();
-          activatePreviewFallback('Impossible de résoudre le flux intégral pour ce morceau.');
+          const previewUrl = trackRef.current?.preview_url || null;
+          if (!activateHtml5Stream(previewUrl, true, shouldPlayNow)) {
+            setResolveError('Impossible de résoudre le flux intégral pour ce morceau.');
+          }
           return;
         }
 
@@ -340,9 +433,14 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
       .catch(() => {
         if (reqId !== resolveReqIdRef.current) return;
         resolvedTrackKeyRef.current = null;
-        setResolvingYt(false);
+        setResolvingSource(false);
         ytStop();
-        activatePreviewFallback('Erreur lors de la résolution du flux intégral.');
+        const shouldPlayNow = autoPlayRequested || shouldAutoPlayRef.current;
+        shouldAutoPlayRef.current = false;
+        const previewUrl = trackRef.current?.preview_url || null;
+        if (!activateHtml5Stream(previewUrl, true, shouldPlayNow)) {
+          setResolveError('Erreur lors de la résolution du flux intégral.');
+        }
       });
   }, [
     trackId,
@@ -351,52 +449,92 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
     trackDeezerId,
     trackYoutubeId,
     isLive,
-    liveUrl,
-    startLivePlayback,
+    isLocalFile,
+    directHtml5Url,
+    startHtml5Playback,
     ytLoadCandidates,
     ytStop,
     retryTrigger,
   ]);
 
-  // Pré-résolution silencieuse du morceau suivant dans la file pour un enchaînement instantané
+  // CodeRabbit PR #28 : si un ID YouTube figé/en cache échoue à la lecture, tente d'abord une résolution fraîche (?fresh=1),
+  // puis seulement en dernier recours l'extrait Deezer si tout est bloqué.
   useEffect(() => {
-    if (!trackId || isLive || !Array.isArray(queue) || queue.length < 2) return undefined;
+    if (isLive || isLocalFile || Boolean(audiusStreamUrl) || usingPreviewFallback || !ytError) return;
+    const currentSnap = trackRef.current;
+    if (!currentSnap) return;
+
+    const retryKey = `${currentSnap.id}::${currentSnap.titre}`;
+    if (freshRetriedForTrackRef.current !== retryKey) {
+      freshRetriedForTrackRef.current = retryKey;
+      const reqId = ++resolveReqIdRef.current;
+      setResolvingSource(true);
+
+      resolveYouTubeTrack(currentSnap, { fresh: true })
+        .then((freshRes) => {
+          if (reqId !== resolveReqIdRef.current) return;
+          setResolvingSource(false);
+          const candidates = freshRes?.candidates?.length ? freshRes.candidates : [];
+          if (candidates.length > 0) {
+            ytLoadCandidates(candidates, true);
+          } else if (currentSnap.preview_url && audioRef.current) {
+            ytStop();
+            setUsingPreviewFallback(true);
+            loadedHtml5UrlRef.current = currentSnap.preview_url;
+            audioRef.current.crossOrigin = 'anonymous';
+            audioRef.current.src = currentSnap.preview_url;
+            audioRef.current.load();
+            startHtml5Playback();
+          }
+        })
+        .catch(() => {
+          if (reqId !== resolveReqIdRef.current) return;
+          setResolvingSource(false);
+        });
+      return;
+    }
+
+    const previewUrl = currentSnap.preview_url || null;
+    const el = audioRef.current;
+    if (!previewUrl || !el) return;
+
+    ytStop();
+    setUsingPreviewFallback(true);
+    setResolveError(null);
+    loadedHtml5UrlRef.current = previewUrl;
+    el.crossOrigin = 'anonymous';
+    el.src = previewUrl;
+    el.load();
+    startHtml5Playback();
+  }, [
+    isLive,
+    isLocalFile,
+    audiusStreamUrl,
+    usingPreviewFallback,
+    ytError,
+    ytLoadCandidates,
+    ytStop,
+    startHtml5Playback,
+  ]);
+
+  // Pré-résolution silencieuse du morceau suivant dans la file
+  useEffect(() => {
+    if (!trackId || isLive || isLocalFile || !Array.isArray(queue) || queue.length < 2) return undefined;
     const idx = queue.findIndex((t) => t.id === trackId);
     if (idx === -1) return undefined;
     const nextTrack = queue[(idx + 1) % queue.length];
-    if (!nextTrack || nextTrack.is_live || nextTrack.youtube_video_id) return undefined;
+    if (!nextTrack || nextTrack.is_live || nextTrack.is_local_file || nextTrack.youtube_video_id) {
+      return undefined;
+    }
 
     const timer = setTimeout(() => {
       resolveYouTubeTrack(nextTrack).catch(() => {});
     }, 1500);
 
     return () => clearTimeout(timer);
-  }, [trackId, isLive, queue]);
+  }, [trackId, isLive, isLocalFile, queue]);
 
-  // Repli automatique sur l'extrait audio Deezer/iTunes si tous les candidats YouTube sont bloqués par le label
-  useEffect(() => {
-    if (isLive || !ytError || usingPreviewFallback) return;
-    const previewUrl = trackRef.current?.preview_url || null;
-    const el = audioRef.current;
-    if (!previewUrl || !el) return;
-
-    setUsingPreviewFallback(true);
-    setResolveError(null);
-    loadedLiveUrlRef.current = previewUrl;
-    el.crossOrigin = 'anonymous';
-    el.src = previewUrl;
-    el.load();
-    startLivePlayback();
-  }, [isLive, ytError, usingPreviewFallback, startLivePlayback]);
-
-  const useHtml5Engine = isLive || usingPreviewFallback;
-  const isPlaying = useHtml5Engine ? liveIsPlaying : ytIsPlaying;
-  const isBuffering = useHtml5Engine ? liveIsBuffering : resolvingYt || ytIsBuffering;
-  const currentTime = useHtml5Engine ? liveCurrentTime : ytCurrentTime;
-  const duration = useHtml5Engine ? liveDuration : ytDuration > 0 ? ytDuration : track?.duree_secondes || 0;
-  const audioError = useHtml5Engine ? liveError : resolveError || ytError;
-
-  // Visualiseur FFT réel sur Live FLAC, onde organique douce sur YouTube Intégral
+  // Visualiseur FFT réel sur HTML5 (local, FLAC live, Audius), onde organique sur YouTube
   useEffect(() => {
     if (!isPlaying) {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -405,7 +543,7 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
     }
 
     const tick = (t) => {
-      const analyser = isLive ? analyserRef.current : null;
+      const analyser = useHtml5Engine ? analyserRef.current : null;
       if (analyser) {
         const bins = new Uint8Array(analyser.frequencyBinCount);
         analyser.getByteFrequencyData(bins);
@@ -432,25 +570,26 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [isPlaying, isLive]);
+  }, [isPlaying, useHtml5Engine]);
 
   const togglePlay = useCallback(async () => {
-    if (isLive || usingPreviewFallback) {
+    if (useHtml5Engine) {
       const el = audioRef.current;
-      const targetUrl = isLive ? liveUrl : trackRef.current?.preview_url || null;
+      const targetUrl =
+        directHtml5Url || audiusStreamUrl || trackRef.current?.preview_url || null;
       if (!el || !targetUrl) {
-        setLiveError('Flux audio en cours de chargement…');
+        setHtml5Error('Flux audio en cours de chargement…');
         return;
       }
       if (el.paused) {
-        await startLivePlayback();
+        await startHtml5Playback();
       } else {
         el.pause();
       }
       return;
     }
 
-    if (resolvingYt) {
+    if (resolvingSource) {
       shouldAutoPlayRef.current = true;
       return;
     }
@@ -467,15 +606,26 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
     } else {
       ytPlay();
     }
-  }, [isLive, usingPreviewFallback, liveUrl, startLivePlayback, resolvingYt, ytActiveVideoId, ytIsPlaying, ytPause, ytPlay]);
+  }, [
+    useHtml5Engine,
+    directHtml5Url,
+    audiusStreamUrl,
+    startHtml5Playback,
+    resolvingSource,
+    ytActiveVideoId,
+    ytIsPlaying,
+    ytPause,
+    ytPlay,
+  ]);
 
   const seekToPercent = useCallback(
     (pct) => {
       if (isLive) return;
-      if (usingPreviewFallback) {
+      if (useHtml5Engine) {
         const el = audioRef.current;
         if (el && Number.isFinite(el.duration) && el.duration > 0) {
           el.currentTime = Math.max(0, Math.min(el.duration, (pct / 100) * el.duration));
+          setHtml5CurrentTime(el.currentTime);
         }
         return;
       }
@@ -484,12 +634,22 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
       const target = Math.max(0, Math.min(total, (pct / 100) * total));
       ytSeekTo(target);
     },
-    [isLive, usingPreviewFallback, ytDuration, ytSeekTo]
+    [isLive, useHtml5Engine, ytDuration, ytSeekTo]
   );
 
   const requestAutoPlay = useCallback(() => {
     shouldAutoPlayRef.current = true;
   }, []);
+
+  const playbackMode = isLocalFile
+    ? 'local_lossless'
+    : isLive
+      ? 'live_flac'
+      : audiusStreamUrl
+        ? 'audius_320'
+        : usingPreviewFallback
+          ? 'preview_fallback'
+          : 'youtube_full';
 
   return {
     isPlaying,
@@ -498,10 +658,24 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
     duration,
     levels,
     audioError,
-    playbackMode: isLive ? 'live_flac' : usingPreviewFallback ? 'preview_fallback' : 'youtube_full',
+    playbackMode,
     activeVideoId: useHtml5Engine ? null : ytActiveVideoId,
     togglePlay,
     seekToPercent,
     requestAutoPlay,
   };
+}
+
+/**
+ * Synchronise le volume lissé (fondu Auto-Mix) sur le lecteur YouTube IFrame lorsqu'il est actif.
+ */
+function useYouTubePlayerVolumeSync(yt, isYtActive, targetVolume) {
+  const prevVolRef = useRef(targetVolume);
+  const { isReady, setVolume } = yt;
+  useEffect(() => {
+    if (!isYtActive || !isReady) return;
+    if (prevVolRef.current === targetVolume) return;
+    prevVolRef.current = targetVolume;
+    setVolume(targetVolume);
+  }, [isReady, isYtActive, targetVolume, setVolume]);
 }

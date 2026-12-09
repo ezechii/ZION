@@ -32,22 +32,29 @@ final class ResolveController
         $deezerIdRaw = $request->query('deezer_id');
         $deezerId = is_numeric($deezerIdRaw) && (int) $deezerIdRaw > 0 ? (int) $deezerIdRaw : null;
 
+        $fresh = $request->query('fresh') === '1' || $request->query('fresh') === 'true';
+
         $cacheKey = $deezerId !== null
             ? 'dz:' . $deezerId
-            : substr(strtolower(self::normalizeAscii($artist) . '::' . self::normalizeAscii($title)), 0, 190);
+            : 'h:' . hash(
+                'sha256',
+                strtolower(self::normalizeAscii($artist) . '::' . self::normalizeAscii($title))
+            );
 
         $trackModel = null;
         try {
             $trackModel = new TrackModel();
-            $cached = $trackModel->findCachedYouTubeResolution($trackId, $deezerId, $cacheKey);
-            if ($cached !== null) {
-                JsonResponse::success([
-                    'video_id' => $cached['video_id'],
-                    'candidates' => $cached['candidates'],
-                    'resolved_via' => $cached['resolved_via'],
-                    'cached' => true,
-                ]);
-                return;
+            if (!$fresh) {
+                $cached = $trackModel->findCachedYouTubeResolution($trackId, $deezerId, $cacheKey);
+                if ($cached !== null) {
+                    JsonResponse::success([
+                        'video_id' => $cached['video_id'],
+                        'candidates' => $cached['candidates'],
+                        'resolved_via' => $cached['resolved_via'],
+                        'cached' => true,
+                    ]);
+                    return;
+                }
             }
         } catch (\Throwable) {
             // Poursuit la résolution en direct même si MySQL est momentanément indisponible
@@ -74,7 +81,8 @@ final class ResolveController
             throw HttpException::notFound('Aucun flux YouTube intégrable trouvé pour ce morceau.');
         }
 
-        if ($trackModel !== null && $resolved['resolved_via'] !== 'youtube_search_fallback') {
+        $cacheableSources = ['youtube_embed_verified', 'youtube_data_api_v3'];
+        if ($trackModel !== null && in_array($resolved['resolved_via'], $cacheableSources, true)) {
             $trackModel->saveCachedYouTubeResolution(
                 $trackId,
                 $deezerId,
@@ -131,83 +139,162 @@ final class ResolveController
     }
 
     /**
+     * Recherche publique 2 passes avec vérification réelle de l'intégrabilité /embed/.
+     *
      * @return array{video_id: string, candidates: array<int, string>, resolved_via: string}|null
      */
     private function resolveViaPublicYouTubeSearch(string $artist, string $title): ?array
     {
-        $query = urlencode($artist . ' ' . $title . ' official audio');
-        $searchUrl = 'https://www.youtube.com/results?search_query=' . $query . '&sp=EgIQAQ%253D%253D';
+        $normTitle = self::normalizeAscii($title);
+        $normArtist = self::normalizeAscii($artist);
+        $titleTokens = self::meaningfulTokens($normTitle);
+        $artistTokens = self::meaningfulTokens($normArtist);
 
+        $seenIds = [];
+        $fallbackIds = [];
+        $scored = [];
+
+        $queries = [
+            $artist . ' ' . $title . ' official audio',
+            $artist . ' ' . $title . ' lyrics audio',
+        ];
+        $deadline = microtime(true) + 8.0;
+
+        foreach ($queries as $searchTerm) {
+            if (microtime(true) >= $deadline || $scored !== []) {
+                break;
+            }
+            $batchIds = $this->fetchYouTubeSearchIds($searchTerm);
+            foreach ($batchIds as $vid) {
+                if (microtime(true) >= $deadline || count($scored) >= 3) {
+                    break;
+                }
+                if (isset($seenIds[$vid])) {
+                    continue;
+                }
+                $seenIds[$vid] = true;
+                $fallbackIds[] = $vid;
+
+                $meta = $this->fetchOembedMeta($vid);
+                if ($meta === null) {
+                    continue;
+                }
+                if (!$this->isEmbedPlayable($vid)) {
+                    continue;
+                }
+
+                $mTitle = self::normalizeAscii((string) ($meta['title'] ?? ''));
+                $mAuthor = self::normalizeAscii((string) ($meta['author_name'] ?? ''));
+                $score = self::scoreCandidate($mTitle, $mAuthor, $normTitle, $normArtist, $titleTokens, $artistTokens);
+                $scored[] = ['id' => $vid, 'score' => $score];
+            }
+        }
+
+        if ($scored !== []) {
+            usort(
+                $scored,
+                static fn (array $a, array $b): int => $b['score'] <=> $a['score']
+            );
+            $ordered = array_map(static fn (array $item): string => $item['id'], $scored);
+
+            return [
+                'video_id' => $ordered[0],
+                'candidates' => $ordered,
+                'resolved_via' => 'youtube_embed_verified',
+            ];
+        }
+
+        if ($fallbackIds === []) {
+            return null;
+        }
+
+        return [
+            'video_id' => $fallbackIds[0],
+            'candidates' => array_slice($fallbackIds, 0, 8),
+            'resolved_via' => 'youtube_search_fallback',
+        ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function fetchYouTubeSearchIds(string $searchTerm): array
+    {
+        $query = urlencode($searchTerm);
+        $searchUrl = 'https://www.youtube.com/results?search_query=' . $query . '&sp=EgIQAQ%253D%253D';
         $html = $this->httpGet($searchUrl, [
             'Accept-Language: fr-FR,fr;q=0.9,en;q=0.8',
             'Cookie: CONSENT=YES+cb.20210328-17-p0.en+FX+999',
         ]);
 
         if ($html === null) {
-            return null;
+            return [];
         }
 
         $matches = [];
         preg_match_all('/"videoId":"([a-zA-Z0-9_-]{11})"/', $html, $matches);
         $rawIds = array_values(array_unique($matches[1]));
-        $topIds = array_slice($rawIds, 0, 8);
 
-        if ($topIds === []) {
+        return array_slice($rawIds, 0, 8);
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function fetchOembedMeta(string $videoId): ?array
+    {
+        $oembedUrl = 'https://www.youtube.com/oembed?url='
+            . urlencode('https://www.youtube.com/watch?v=' . $videoId)
+            . '&format=json';
+        $oeRaw = $this->httpGet($oembedUrl, [], 2.5);
+        if ($oeRaw === null) {
             return null;
         }
 
-        $normTitle = self::normalizeAscii($title);
-        $normArtist = self::normalizeAscii($artist);
-        $titleTokens = self::meaningfulTokens($normTitle);
-        $artistTokens = self::meaningfulTokens($normArtist);
-        $scored = [];
+        $meta = json_decode($oeRaw, true);
 
-        foreach ($topIds as $vid) {
-            $oembedUrl = 'https://www.youtube.com/oembed?url='
-                . urlencode('https://www.youtube.com/watch?v=' . $vid)
-                . '&format=json';
-            $oeRaw = $this->httpGet($oembedUrl);
-            if ($oeRaw === null) {
-                continue;
-            }
+        return is_array($meta) ? $meta : null;
+    }
 
-            $meta = json_decode($oeRaw, true);
-            if (!is_array($meta)) {
-                continue;
-            }
-
-            $mTitle = self::normalizeAscii((string) ($meta['title'] ?? ''));
-            $mAuthor = self::normalizeAscii((string) ($meta['author_name'] ?? ''));
-            $score = self::scoreCandidate($mTitle, $mAuthor, $normTitle, $normArtist, $titleTokens, $artistTokens);
-
-            $scored[] = ['id' => $vid, 'score' => $score];
-        }
-
-        if ($scored === []) {
-            return [
-                'video_id' => $topIds[0],
-                'candidates' => $topIds,
-                'resolved_via' => 'youtube_search_fallback',
-            ];
-        }
-
-        usort(
-            $scored,
-            static fn (array $a, array $b): int => $b['score'] <=> $a['score']
+    private function isEmbedPlayable(string $videoId): bool
+    {
+        $html = $this->httpGet(
+            'https://www.youtube.com/embed/' . rawurlencode($videoId),
+            [
+                'Referer: http://localhost/',
+                'Accept-Language: fr-FR,fr;q=0.9,en;q=0.8',
+                'Cookie: CONSENT=YES+cb.20210328-17-p0.en+FX+999',
+            ],
+            2.5
         );
-        $ordered = array_map(static fn (array $item): string => $item['id'], $scored);
 
-        return [
-            'video_id' => $ordered[0],
-            'candidates' => $ordered,
-            'resolved_via' => 'youtube_oembed',
-        ];
+        if ($html === null) {
+            return false;
+        }
+
+        if (!preg_match('/"embedded_player_response":"((?:\\\\.|[^"])*)"/', $html, $m)) {
+            return true;
+        }
+
+        $unescaped = json_decode('"' . $m[1] . '"');
+        if (!is_string($unescaped)) {
+            return false;
+        }
+
+        $payload = json_decode($unescaped, true);
+        if (!is_array($payload)) {
+            return false;
+        }
+
+        $status = $payload['previewPlayabilityStatus']['status'] ?? null;
+
+        return $status === 'OK';
     }
 
     /**
      * @param array<int, string> $extraHeaders
      */
-    private function httpGet(string $url, array $extraHeaders = []): ?string
+    private function httpGet(string $url, array $extraHeaders = [], float $timeout = 4.0): ?string
     {
         $headers = array_merge([
             'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36',
@@ -218,7 +305,7 @@ final class ResolveController
             'http' => [
                 'method' => 'GET',
                 'header' => implode("\r\n", $headers),
-                'timeout' => 4.0,
+                'timeout' => $timeout,
                 'ignore_errors' => false,
             ],
             'ssl' => [

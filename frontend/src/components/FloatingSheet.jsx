@@ -187,8 +187,8 @@ export function FloatingSheet({
                     </div>
                     <p className="text-[11px] text-white/45 leading-relaxed">
                       {playbackMode === 'youtube_full'
-                        ? 'Actif sur les flux directs FLAC et aperçus audio ; géré directement par le flux studio sur ce titre.'
-                        : 'Égaliseur 3 bandes actif en temps réel sur ce flux audio.'}
+                        ? 'Actif sur les fichiers locaux Lossless, radios FLAC, Audius 320 kbps et aperçus ; géré par le flux studio sur ce titre.'
+                        : 'Égaliseur 3 bandes actif en temps réel sur ce flux Hi-Fi.'}
                     </p>
                   </div>
 

@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Disc3, Globe2, Loader2, Play, Radio, Search, Sparkles, X } from 'lucide-react';
+import { Disc3, FolderUp, Globe2, Loader2, Play, Radio, Search, Sparkles, X } from 'lucide-react';
 import { LIVE_FLAC_STATIONS } from '../services/enrichment';
 import { formatDuration } from '../utils/theme';
 import { AlbumArtwork } from './AlbumArtwork';
@@ -26,7 +26,9 @@ export function HomeView({
   onSelectMood,
   onStartAutoMix,
   onPlayTrack,
+  onImportLocalFiles,
 }) {
+  const fileInputRef = useRef(null);
   const trimmedQuery = (searchQuery || '').trim();
   const isSearching = trimmedQuery.length > 0;
 
@@ -48,8 +50,9 @@ export function HomeView({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
-      className="min-h-screen w-full bg-black text-white px-4 sm:px-10 lg:px-14 pt-6 sm:pt-7 pb-44 md:pb-32"
+      className="min-h-screen w-full bg-black text-white px-4 sm:px-10 lg:px-14 2xl:px-20 pt-6 sm:pt-7 pb-44 md:pb-32"
     >
+      <div className="max-w-[2000px] mx-auto">
       {/* Top Bar épurée : barre de recherche mondiale SpatialFlow + avatar EZ */}
       <header className="w-full flex items-center justify-between gap-4 mb-9">
         <div className="flex-1 min-w-[240px] max-w-xl flex items-center gap-3 px-5 py-3 rounded-full bg-[#161412] border border-white/5 focus-within:border-white/20 transition">
@@ -156,7 +159,7 @@ export function HomeView({
           </div>
 
           {isWorldLoading && worldShowcase.length === 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3.5">
               {Array.from({ length: 6 }).map((_, idx) => (
                 <div
                   key={`sk-search-${idx}`}
@@ -169,7 +172,7 @@ export function HomeView({
               Aucun morceau trouvé dans le catalogue mondial pour « {trimmedQuery} ».
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3.5">
               {worldShowcase.map((track) => (
                 <button
                   key={track.id}
@@ -255,7 +258,7 @@ export function HomeView({
             </div>
 
             {isWorldLoading && worldShowcase.length === 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3.5">
                 {Array.from({ length: 6 }).map((_, idx) => (
                   <div
                     key={`sk-world-${idx}`}
@@ -268,7 +271,7 @@ export function HomeView({
                 Chargement du catalogue mondial indisponible sur ce réseau.
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3.5">
                 {worldShowcase.map((track) => (
                   <button
                     key={track.id}
@@ -304,17 +307,44 @@ export function HomeView({
         </>
       )}
 
-      {/* Section 3: Réécouter · Sanctuaire (Sélections notées et coups de cœur) */}
-      {sanctuaryCards.length > 0 && (
+      {/* Section 3: Réécouter · Sanctuaire (Sélections notées, coups de cœur & fichiers Lossless locaux) */}
+      {(sanctuaryCards.length > 0 || onImportLocalFiles) && (
         <section>
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <h2 className="zion-title text-2xl text-white">
               {isSearching ? 'Dans ton Sanctuaire' : 'Réécouter · Sanctuaire'}
             </h2>
-            <span className="text-xs font-mono text-white/45">{sanctuaryCards.length} sélections</span>
+            <div className="flex items-center gap-3">
+              {onImportLocalFiles && (
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    accept=".flac,.wav,.alac,.m4a,.mp3,.ogg,.aac,audio/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      if (e.target.files?.length) {
+                        onImportLocalFiles(e.target.files);
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-[#161412] hover:bg-white/15 border border-white/15 flex items-center gap-1.5 transition"
+                  >
+                    <FolderUp className="w-3.5 h-3.5 text-[#FF8547]" />
+                    Importer FLAC / WAV
+                  </button>
+                </>
+              )}
+              <span className="text-xs font-mono text-white/45">{sanctuaryCards.length} sélections</span>
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-5">
             {sanctuaryCards.map((track) => (
               <button
                 key={`card-${track.id}`}
@@ -328,10 +358,12 @@ export function HomeView({
                 <div className="px-0.5">
                   <div className="text-sm font-bold text-white truncate">{track.titre}</div>
                   <div className="text-xs text-white/55 truncate mt-0.5">
-                    {track.artiste}
-                    {track.note_moyenne != null
+                    {track.is_local_file
+                      ? `${track.local_format || 'FLAC'} · Local`
+                      : track.artiste}
+                    {!track.is_local_file && track.note_moyenne != null
                       ? ` · ★ ${Number(track.note_moyenne).toFixed(1)}`
-                      : track.annee
+                      : !track.is_local_file && track.annee
                         ? ` · ${track.annee}`
                         : ''}
                   </div>
@@ -341,6 +373,7 @@ export function HomeView({
           </div>
         </section>
       )}
+      </div>
     </motion.div>
   );
 }
