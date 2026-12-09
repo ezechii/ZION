@@ -233,7 +233,13 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
       ytStop();
 
       if (!el) return;
-      if (loadedLiveUrlRef.current === liveUrl) return;
+      if (loadedLiveUrlRef.current === liveUrl) {
+        if (shouldAutoPlayRef.current) {
+          shouldAutoPlayRef.current = false;
+          startLivePlayback();
+        }
+        return;
+      }
       loadedLiveUrlRef.current = liveUrl;
       setLiveError(null);
       setLiveCurrentTime(0);
@@ -298,7 +304,8 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
         el.crossOrigin = 'anonymous';
         el.src = previewUrl;
         el.load();
-        if (autoPlayRequested) {
+        if (autoPlayRequested || shouldAutoPlayRef.current) {
+          shouldAutoPlayRef.current = false;
           startLivePlayback();
         }
         return true;
@@ -311,6 +318,9 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
       .then((resolved) => {
         if (reqId !== resolveReqIdRef.current) return;
         setResolvingYt(false);
+
+        const shouldPlayNow = autoPlayRequested || shouldAutoPlayRef.current;
+        shouldAutoPlayRef.current = false;
 
         const candidates = resolved?.candidates?.length
           ? resolved.candidates
@@ -325,7 +335,7 @@ export function useAudioEngine({ track, queue = [], volume, eqPreset, onEnded, y
           return;
         }
 
-        ytLoadCandidates(candidates, autoPlayRequested);
+        ytLoadCandidates(candidates, shouldPlayNow);
       })
       .catch(() => {
         if (reqId !== resolveReqIdRef.current) return;

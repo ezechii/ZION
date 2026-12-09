@@ -24,6 +24,8 @@ function loadYouTubeIframeApi() {
       tag.src = 'https://www.youtube.com/iframe_api';
       tag.async = true;
       tag.onerror = () => {
+        tag.remove();
+        window.onYouTubeIframeAPIReady = prevCallback;
         ytApiPromise = null;
         reject(new Error('Impossible de charger YouTube IFrame API.'));
       };
@@ -48,6 +50,7 @@ export function useYouTubePlayer({ containerId, volume, onEnded }) {
   const pendingLoadRef = useRef(null);
   const pollRef = useRef(null);
   const kickTimerRef = useRef(null);
+  const suppressEndedRef = useRef(false);
 
   const [isReady, setIsReady] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -80,6 +83,7 @@ export function useYouTubePlayer({ containerId, volume, onEnded }) {
       clearTimeout(kickTimerRef.current);
       kickTimerRef.current = null;
     }
+    suppressEndedRef.current = false;
 
     setActiveVideoId(videoId);
     setError(null);
@@ -183,8 +187,17 @@ export function useYouTubePlayer({ containerId, volume, onEnded }) {
               } else if (state === YT.PlayerState.ENDED) {
                 setIsPlaying(false);
                 setIsBuffering(false);
-                if (onEndedRef.current) onEndedRef.current();
+                if (suppressEndedRef.current) {
+                  suppressEndedRef.current = false;
+                } else if (onEndedRef.current) {
+                  onEndedRef.current();
+                }
               }
+            },
+            onAutoplayBlocked: () => {
+              if (disposed) return;
+              setIsPlaying(false);
+              setIsBuffering(false);
             },
             onError: () => {
               if (disposed) return;
@@ -301,6 +314,7 @@ export function useYouTubePlayer({ containerId, volume, onEnded }) {
 
   const stop = useCallback(() => {
     pendingLoadRef.current = null;
+    suppressEndedRef.current = true;
     if (kickTimerRef.current) {
       clearTimeout(kickTimerRef.current);
       kickTimerRef.current = null;
