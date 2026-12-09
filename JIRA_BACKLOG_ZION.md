@@ -1,166 +1,117 @@
-# 🦁 ZION — Spécifications Agile & Backlog Jira
+# ZION : spécifications Agile et backlog
 
-**Nom du Projet :** ZION (Sanctuaire Musical & Visuel)  
-**Philosophie :** *A Safeplace of Sound and Peace* (Inspiré des valeurs de paix, d'harmonie et d'élévation spirituelle rastafari).  
-**Méthodologie :** Agile Scrum / Kanban  
-**Système de Notation :** Échelle sur 10 (avec demi-points, ex: 9.5 / 10).
+Projet : ZION (application d'écoute et de notation musicale)
+Méthodologie : Agile Scrum / Kanban (suivi sur GitHub Projects)
+Notation : échelle de 0.0 à 10.0 par pas de 0.5 point
 
----
+## Vue d'ensemble des Epics
 
-## 🎯 Vue d'Ensemble des Epics
-
-| Clé Epic | Nom de l'Epic | Description Sommaire | Priorité |
+| Clé Epic | Nom de l'Epic | Description sommaire | Priorité |
 | :--- | :--- | :--- | :--- |
-| **ZION-EPIC-1** | 🐳 **DevOps, Docker & CI/CD** | Conteneurisation de la stack complète et pipeline de tests automatisés. | P0 - Bloquant |
-| **ZION-EPIC-2** | 🗄️ **Modélisation & Base SQL** | Schéma relationnel (morceaux, artistes, notes /10, moods, journal). | P0 - Bloquant |
-| **ZION-EPIC-3** | 🐘 **Backend API REST PHP 8+** | Architecture MVC/POO, endpoints sécurisés, validation stricte. | P1 - Majeur |
-| **ZION-EPIC-4** | 💻 **Expérience Web Desktop "Safeplace"** | Interface PC épurée, glassmorphism, lecteur & notation immersive. | P1 - Majeur |
-| **ZION-EPIC-5** | 📱 **Expérience Mobile PWA** | Application smartphone installable, gestures tactiles, mode déconnecté. | P2 - Évolution |
-| **ZION-EPIC-6** | 📊 **Analytics & Exploration de Genres** | Statistiques d'écoute, répartition par genres et ambiances. | P2 - Évolution |
+| ZION-EPIC-1 | DevOps, Docker et CI/CD | Conteneurisation de la stack complète et tests automatisés. | P0 - Bloquant |
+| ZION-EPIC-2 | Modélisation et base SQL | Schéma relationnel (morceaux, genres, notes /10, moods, journal). | P0 - Bloquant |
+| ZION-EPIC-3 | Backend API REST PHP 8 | Architecture MVC/POO, endpoints sécurisés et validation stricte. | P1 - Majeur |
+| ZION-EPIC-4 | Interface Web Desktop | Interface PC plein cadre inspirée de SpatialFlow, lecteur et notation /10. | P1 - Majeur |
+| ZION-EPIC-5 | Application mobile PWA | Version smartphone installable, ergonomie tactile et cache hors ligne. | P2 - Évolution |
+| ZION-EPIC-6 | Statistiques et exploration | Statistiques d'écoute, répartition par genres et par ambiances. | P2 - Évolution |
 
----
+## Backlog détaillé des User Stories
 
-## 📋 Backlog Détaillé des User Stories (Prêtes à importer dans Jira)
+### Sprint 1 : fondations, modélisation et environnement conteneurisé (Semaine 1)
+Objectif : lancer l'environnement de développement avec `docker compose up` et initialiser automatiquement la base SQL.
 
-### SPRINT 1 : Fondations, Modélisation & Environnement Conteneurisé (Semaine 1)
-*Objectif du Sprint : Avoir l'environnement de dev opérationnel en 1 commande `docker compose up` et la base SQL provisionnée.*
+#### ZION-1 : conteneurisation de l'environnement avec Docker Compose
+- Type : Task / DevOps | Epic : ZION-EPIC-1 | Priorité : P0 | Estimation : 5 Story Points
+- Besoin : lancer Nginx, PHP 8.3-FPM et MySQL 8 avec une seule commande `docker compose up -d` pour garder un environnement identique sur chaque machine.
+- Critères d'acceptation :
+  - [x] Le fichier `docker-compose.yml` définit `web` (Nginx), `api` (PHP-FPM) et `db` (MySQL 8).
+  - [x] Les volumes permettent de modifier le code sans reconstruire les conteneurs en développement.
+  - [x] La base s'initialise automatiquement au premier démarrage via `./database/init`.
+  - [x] Adminer est accessible sur un port local dédié (`8081`).
 
-#### 🎫 ZION-1 : Conteneurisation de l'environnement avec Docker Compose
-- **Type :** Task / DevOps
-- **Epic :** ZION-EPIC-1
-- **Priorité :** Highest (P0)
-- **Estimation :** 5 Story Points
-- **Description :**
-  > En tant que développeur, je veux lancer l'intégralité des services du projet (serveur Web Nginx, moteur PHP 8.2+ et base de données MySQL/PostgreSQL) avec une seule commande `docker compose up -d` pour garantir la portabilité et la reproductibilité du projet.
-- **Critères d'Acceptation :**
-  - [ ] Le fichier `docker-compose.yml` définit 3 services : `web` (Nginx), `api` (PHP-FPM) et `db` (MySQL ou PostgreSQL).
-  - [ ] Les volumes sont configurés pour permettre le rechargement à chaud du code sans redémarrer les conteneurs.
-  - [ ] Le service de base de données initialise automatiquement le schéma au premier lancement.
-  - [ ] Un conteneur d'administration légère de base de données (Adminer / phpMyAdmin) est disponible sur un port local dédié.
+#### ZION-2 : conception du schéma relationnel SQL (notation /10)
+- Type : Story / Database | Epic : ZION-EPIC-2 | Priorité : P0 | Estimation : 5 Story Points
+- Besoin : enregistrer les morceaux avec leurs métadonnées, une note sur 10 par demi-point, des notes personnelles et les ambiances associées.
+- Critères d'acceptation :
+  - [x] Table `tracks` (`id`, `titre`, `artiste`, `album`, `annee`, `url_pochette`, `duree_secondes`, métadonnées Auto-Mix).
+  - [x] Table `genres` (Jazz, Samba / Bossa, Roots Reggae, Soul / Neo-Soul, Ambient, Cinema Score, Hip-Hop / Rap, Afrobeat).
+  - [x] Table `moods` (Paix, Solaire, Élévation, Méditatif, Nuit, Énergie).
+  - [x] Table `ratings` (`id`, `track_id`, `score_sur_10` en `DECIMAL(3,1)` entre `0.0` et `10.0`, `coup_de_coeur`, `journal_reflexion`, `date_ecoute`).
+  - [x] Clés étrangères avec `ON DELETE CASCADE`.
+  - [x] Fichier `02_seed.sql` contenant 15 morceaux de départ et leurs annotations.
 
-#### 🎫 ZION-2 : Conception du schéma relationnel SQL (Notation /10 & Safeplace)
-- **Type :** Story / Database
-- **Epic :** ZION-EPIC-2
-- **Priorité :** Highest (P0)
-- **Estimation :** 5 Story Points
-- **Description :**
-  > En tant qu'utilisateur mélomane, je veux que la base de données enregistre mes morceaux avec leurs métadonnées, une note précise sur 10, mes impressions personnelles et les vibrations/moods associés.
-- **Critères d'Acceptation :**
-  - [ ] Table `tracks` : id, titre, artiste, album, année, url_pochette, duree_secondes.
-  - [ ] Table `genres` : id, nom (Jazz, Samba, Roots Reggae, Soul, Ambient, Cinema Score...).
-  - [ ] Table `moods` : id, libelle (Paix, Solaire, Élévation, Méditatif, Nuit, Énergie).
-  - [ ] Table `ratings` : id, track_id, score_sur_10 (DECIMAL 3,1 entre 0.0 et 10.0), coup_de_coeur (BOOLEAN), journal_reflexion (TEXT), date_ecoute (DATETIME).
-  - [ ] Clés étrangères avec intégrité référentielle (`ON DELETE CASCADE`).
-  - [ ] Fichier `seed.sql` contenant un jeu d'essai de 15 morceaux cultes et leurs annotations.
+#### ZION-3 : pipeline d'intégration continue (GitHub Actions)
+- Type : Task / DevOps | Epic : ZION-EPIC-1 | Priorité : P1 | Estimation : 3 Story Points
+- Besoin : vérifier automatiquement la syntaxe PHP, le style PSR-12, le schéma SQL et la stack Docker à chaque push ou Pull Request vers `main`.
+- Critères d'acceptation :
+  - [x] Fichier `.github/workflows/ci.yml` configuré.
+  - [x] Exécution automatique de `php -l`, `phpcs` (PSR-12), `phpstan` et validation réelle de la base MySQL 8.
+  - [x] Badge dynamique CI affiché dans `README.md`.
 
-#### 🎫 ZION-3 : Pipeline d'Intégration Continue (GitHub Actions CI)
-- **Type :** Task / DevOps
-- **Epic :** ZION-EPIC-1
-- **Priorité :** High (P1)
-- **Estimation :** 3 Story Points
-- **Description :**
-  > En tant qu'ingénieur qualité, je veux qu'à chaque commit ou pull request sur la branche `main`, un workflow GitHub Actions vérifie la syntaxe PHP (linter), l'intégrité du schéma SQL et le build du frontend.
-- **Critères d'Acceptation :**
-  - [ ] Fichier `.github/workflows/ci.yml` configuré.
-  - [ ] Exécution automatique du linter PHP (PHP_CodeSniffer ou PHPStan) et validation du schéma SQL.
-  - [ ] Affichage d'un badge dynamique `CI: Passing` dans le README principal du dépôt.
+### Sprint 2 : API REST PHP 8 et logique métier (Semaine 2)
+Objectif : disposer d'une API REST documentée et testée automatiquement via HTTP.
 
----
+#### ZION-4 : routeur et architecture MVC / POO en PHP 8
+- Type : Story / Backend | Epic : ZION-EPIC-3 | Priorité : P1 | Estimation : 5 Story Points
+- Besoin : structurer le backend en PHP natif orienté objet (sans framework lourd) avec des réponses JSON uniformes.
+- Critères d'acceptation :
+  - [x] Namespaces PSR-4 (`Zion\Controllers`, `Zion\Models`, `Zion\Config`, `Zion\Core`).
+  - [x] Connexion Singleton PDO sécurisée avec requêtes préparées (`EMULATE_PREPARES = false`).
+  - [x] Réponses normalisées `{ "status": "success", "data": ... }` ou `{ "status": "error", "message": ... }`.
+  - [x] Gestion globale des exceptions et codes HTTP (`200`, `201`, `400`, `404`, `405`, `500`, `503`).
 
-### SPRINT 2 : API REST PHP 8 & Moteur Métier (Semaine 2)
-*Objectif du Sprint : Disposer d'une API RESTful complète documentée et testable via curl / Postman.*
+#### ZION-5 : endpoints de gestion des morceaux et notations /10
+- Type : Story / Backend | Epic : ZION-EPIC-3 | Priorité : P0 | Estimation : 5 Story Points
+- Besoin : lister, ajouter, noter et filtrer les morceaux via l'API.
+- Critères d'acceptation :
+  - [x] `GET /api/tracks` : liste paginée des morceaux avec note moyenne et moods.
+  - [x] `POST /api/tracks` : ajout d'un morceau et de sa note initiale éventuelle.
+  - [x] `POST /api/ratings` : enregistrement d'une note avec validation stricte (`0.0` à `10.0`, pas de `0.5`).
+  - [x] `GET /api/tracks/search?genre=...&mood=...` : recherche multicritère utilisant les index SQL.
 
-#### 🎫 ZION-4 : Routeur et Architecture MVC / POO en PHP 8
-- **Type :** Story / Backend
-- **Epic :** ZION-EPIC-3
-- **Priorité :** High (P1)
-- **Estimation :** 5 Story Points
-- **Description :**
-  > En tant que développeur, je veux une structure orientée objet propre en PHP natif (ou micro-routeur MVC sans framework lourd) pour acheminer les requêtes HTTP vers les bons contrôleurs avec renvoi de réponses JSON normalisées.
-- **Critères d'Acceptation :**
-  - [ ] Architecture propre avec namespaces PHP (`Zion\Controllers`, `Zion\Models`, `Zion\Config`).
-  - [ ] Gestionnaire de connexion singleton sécurisé PDO avec requêtes préparées systématiques.
-  - [ ] Format de réponse standardisé : `{ "status": "success", "data": ... }` ou `{ "status": "error", "message": ... }`.
-  - [ ] Gestion globale des exceptions et codes de statut HTTP (200, 201, 400, 404, 500).
+### Sprint 3 : interface Web Desktop inspirée de SpatialFlow (Semaine 3)
+Objectif : construire l'interface PC plein cadre avec thème dynamique extrait des pochettes, lecteur audio réel et notation `/10`.
 
-#### 🎫 ZION-5 : Endpoints de gestion des Morceaux et Notations /10
-- **Type :** Story / Backend
-- **Epic :** ZION-EPIC-3
-- **Priorité :** Highest (P0)
-- **Estimation :** 5 Story Points
-- **Description :**
-  > En tant qu'utilisateur, je veux pouvoir lister, ajouter, noter et filtrer mes morceaux via l'API.
-- **Critères d'Acceptation :**
-  - [ ] `GET /api/tracks` : Renvoie la liste paginée des morceaux avec leur note moyenne et moods.
-  - [ ] `POST /api/tracks` : Ajoute un morceau et sa note sur 10 initiale.
-  - [ ] `POST /api/ratings` : Enregistre une note (vérification stricte : note comprise entre 0.0 et 10.0).
-  - [ ] `GET /api/tracks/search?genre=...&mood=...` : Recherche multicritère optimisée par index SQL.
+#### ZION-6 : système de design et interface PC plein cadre
+- Type : Story / Frontend | Epic : ZION-EPIC-4 | Priorité : P1 | Estimation : 3 Story Points
+- Besoin : offrir une interface PC bord à bord (`100vw × 100vh`) qui met les pochettes en valeur, avec accueil noir OLED et lecteur plein écran.
+- Critères d'acceptation :
+  - [x] Accueil noir OLED, cartes sombres arrondies et mini-lecteur flottant flouté.
+  - [x] Effets de flou (`backdrop-filter: blur`) et panneaux flottants arrondis (`32px`).
+  - [x] Typographie géométrique lisible (`Plus Jakarta Sans` et `JetBrains Mono`).
 
----
+#### ZION-7 : lecteur audio, couleurs extraites des pochettes et notation sur 10
+- Type : Story / Frontend | Epic : ZION-EPIC-4 | Priorité : P0 | Estimation : 5 Story Points
+- Besoin : écouter les extraits ou les radios FLAC en direct, adapter les couleurs du lecteur à la pochette affichée et enregistrer ses notes sur 10.
+- Critères d'acceptation :
+  - [x] Jauge tactile graduée de `0` à `10` par pas de `0.5` point.
+  - [x] Sélecteur de tags d'ambiance (Moods) en pastilles animées.
+  - [x] Champ de note personnelle.
+  - [x] Sauvegarde asynchrone sans rechargement (`Fetch API`) avec confirmation visuelle.
 
-### SPRINT 3 : Interface Web Desktop "Safeplace" (Semaine 3)
-*Objectif du Sprint : Créer une interface PC immersive, apaisante et ergonomique inspirée de Spatial Flow.*
+### Sprint 4 : PWA mobile et documentation finale (Semaine 4)
+Objectif : rendre l'application installable sur smartphone et finaliser la documentation du dépôt GitHub.
 
-#### 🎫 ZION-6 : Système de Design "Sanctuaire" (Glassmorphism & Couleurs Organiques)
-- **Type :** Story / Frontend
-- **Epic :** ZION-EPIC-4
-- **Priorité :** High (P1)
-- **Estimation :** 3 Story Points
-- **Description :**
-  > En tant qu'utilisateur, je veux plonger dans un univers visuel reposant, élégant et soigné, loin du stress du quotidien, mettant en valeur les pochettes et les vibrations musicales.
-- **Critères d'Acceptation :**
-  - [ ] Palette de couleurs inspirée de la terre et de la sérénité (fonds anthracites profonds, touches or chaleureux, vert sauge doux).
-  - [ ] Effets de flou d'arrière-plan (*backdrop-filter: blur*), cartes en relief doux.
-  - [ ] Typographie moderne et fluide, lisible et aérée.
+#### ZION-8 : transformation en PWA (Progressive Web App)
+- Type : Story / Mobile | Epic : ZION-EPIC-5 | Priorité : P1 | Estimation : 3 Story Points
+- Besoin : installer l'application sur smartphone depuis le navigateur et l'ouvrir en plein écran.
+- Critères d'acceptation :
+  - [ ] Fichier `manifest.json` valide avec icônes haute résolution et couleur de thème.
+  - [ ] Service Worker (`sw.js`) pour mettre en cache les assets statiques.
+  - [ ] Adaptation mobile complète (navigation basse accessible au pouce).
 
-#### 🎫 ZION-7 : Lecteur / Visualiseur & Modal de Notation sur 10
-- **Type :** Story / Frontend
-- **Epic :** ZION-EPIC-4
-- **Priorité :** Highest (P0)
-- **Estimation :** 5 Story Points
-- **Description :**
-  > En tant qu'utilisateur, je veux noter un morceau via une jauge interactive fluide de 0 à 10 et rédiger mes ressentis de paix intérieure.
-- **Critères d'Acceptation :**
-  - [ ] Slider / Jauge tactile fluide graduée de 0 à 10 avec pas de 0.5 point.
-  - [ ] Sélecteur de tags d'ambiance (Moods) en pastilles animées.
-  - [ ] Champ de réflexion personnelle ("Ce que cette écoute m'inspire").
-  - [ ] Sauvegarde asynchrone sans rechargement de page (Fetch API) avec animation de confirmation douce.
+#### ZION-9 : documentation finale et captures du suivi de projet
+- Type : Story / Docs | Epic : ZION-EPIC-1 | Priorité : P1 | Estimation : 2 Story Points
+- Besoin : documenter clairement l'architecture, les commandes Docker et l'avancement du tableau GitHub Projects dans le dépôt.
+- Critères d'acceptation :
+  - [ ] `README.md` complet avec badges, architecture et captures d'écran.
+  - [ ] Dossier `docs/jira/` contenant la roadmap et le récapitulatif des sprints.
 
----
-
-### SPRINT 4 : PWA Mobile & Finalisation Vitrine (Semaine 4)
-*Objectif du Sprint : Rendre l'application installable sur smartphone et documenter la vitrine GitHub.*
-
-#### 🎫 ZION-8 : Transformation en PWA (Progressive Web App Installable)
-- **Type :** Story / Mobile
-- **Epic :** ZION-EPIC-5
-- **Priorité :** High (P1)
-- **Estimation :** 3 Story Points
-- **Description :**
-  > En tant qu'utilisateur, je veux installer l'application sur mon smartphone via "Ajouter à l'écran d'accueil" et l'ouvrir en plein écran comme une application native.
-- **Critères d'Acceptation :**
-  - [ ] `manifest.json` valide avec icônes haute résolution et couleur de thème.
-  - [ ] Service Worker (`sw.js`) gérant la mise en cache des assets statiques pour un affichage instantané.
-  - [ ] Responsive design 100 % adapté aux écrans mobiles (navigation basse en pouce, ergonomie tactile).
-
-#### 🎫 ZION-9 : Documentation Vitrine & Export Jira pour Recruteurs
-- **Type :** Story / Docs & Showcase
-- **Epic :** ZION-EPIC-1
-- **Priorité :** High (P1)
-- **Estimation :** 2 Story Points
-- **Description :**
-  > En tant que candidat en recherche de stage et d'alternance, je veux que le dépôt GitHub présente des captures du tableau Jira, l'architecture technique, les commandes Docker et les principes de conception pour impressionner les recruteurs.
-- **Critères d'Acceptation :**
-  - [ ] README.md exhaustif avec badges, schéma d'architecture et captures d'écran.
-  - [ ] Dossier `docs/jira/` contenant la roadmap et les exports de sprints.
-
----
-
-## 📈 Tableau de Bord de Suivi de Progression (Matrice d'Avancement)
+## Matrice d'avancement
 
 | Statut | Signification | Tickets associés |
 | :--- | :--- | :--- |
-| 🔴 **À faire (To Do)** | Spécifié, prêt à être codé | ZION-1, ZION-2, ZION-3, ZION-4, ZION-5, ZION-6, ZION-7, ZION-8, ZION-9 |
-| 🟡 **En cours (In Progress)** | En cours de développement | *(Aucun pour l'instant)* |
-| 🔵 **En revue / Test (Code Review)** | Code terminé, vérification des critères | *(Aucun)* |
-| 🟢 **Terminé (Done)** | Livré, testé et validé | *(Aucun)* |
+| À faire (To Do) | Spécifié, prêt à être codé | ZION-8, ZION-9 |
+| En cours (In Progress) | En cours de développement | *(Aucun)* |
+| En revue (Code Review) | Pull Request ouverte, en attente de validation | ZION-7 |
+| Terminé (Done) | Mergé sur `main`, testé en CI | ZION-1, ZION-2, ZION-3, ZION-4, ZION-5, ZION-6 |

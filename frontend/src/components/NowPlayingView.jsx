@@ -21,7 +21,7 @@ import {
 import { AlbumArtwork } from './AlbumArtwork';
 import { AudioVisualizer } from './AudioVisualizer';
 import { FloatingSheet } from './FloatingSheet';
-import { buildTrackTheme, formatDuration } from '../utils/theme';
+import { formatDuration, useTrackTheme } from '../utils/theme';
 
 export function NowPlayingView({
   track,
@@ -54,7 +54,7 @@ export function NowPlayingView({
     setLiked(Boolean(track.coup_de_coeur));
   }, [track.id, track.coup_de_coeur]);
 
-  const theme = buildTrackTheme(track.couleur_dominante);
+  const theme = useTrackTheme(track);
   const effectiveDuration = duration > 0 ? duration : track.duree_secondes || 30;
   const progressPct = track.is_live
     ? 100
@@ -88,21 +88,30 @@ export function NowPlayingView({
         transition: 'background 1.1s cubic-bezier(0.22, 1, 0.36, 1)',
       }}
     >
-      {/* Dynamic Fluid Orbs (SpatialFlow Fluid Theme) */}
+      {/* Dynamic Fluid Orbs (extractions réelles de la pochette en mode Fluid) */}
       <div
-        className="zion-orb pointer-events-none absolute -top-32 -left-24 w-[560px] h-[560px] rounded-full blur-[150px]"
+        className="zion-orb pointer-events-none absolute -top-28 -left-20 w-[620px] h-[620px] rounded-full blur-[140px]"
         style={{
-          background: theme.orb1,
-          opacity: isFluid ? 0.42 : 0,
+          background: theme.orb2,
+          opacity: isFluid ? 0.55 : 0,
           transition: 'background 1.1s ease, opacity 0.8s ease',
         }}
       />
       <div
-        className="zion-orb pointer-events-none absolute -bottom-36 -right-24 w-[560px] h-[560px] rounded-full blur-[160px]"
+        className="zion-orb pointer-events-none absolute -bottom-32 -right-20 w-[620px] h-[620px] rounded-full blur-[150px]"
         style={{
-          background: theme.orb2,
-          opacity: isFluid ? 0.38 : 0,
-          animationDelay: '-6s',
+          background: theme.orb1,
+          opacity: isFluid ? 0.45 : 0,
+          animationDelay: '-5s',
+          transition: 'background 1.1s ease, opacity 0.8s ease',
+        }}
+      />
+      <div
+        className="zion-orb pointer-events-none absolute top-1/3 left-1/2 -translate-x-1/2 w-[500px] h-[500px] rounded-full blur-[160px]"
+        style={{
+          background: theme.orb3,
+          opacity: isFluid ? 0.35 : 0,
+          animationDelay: '-9s',
           transition: 'background 1.1s ease, opacity 0.8s ease',
         }}
       />

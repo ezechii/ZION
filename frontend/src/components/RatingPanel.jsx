@@ -50,8 +50,8 @@ export function RatingPanel({ track, theme, onSaved }) {
     setSaving(false);
     setFeedback(
       res.savedOnline
-        ? 'Note enregistrée dans MySQL · Sanctuaire mis à jour'
-        : 'Note enregistrée localement (prête pour l’API Docker)'
+        ? 'Note enregistrée dans MySQL.'
+        : 'Note enregistrée en local (mode aperçu).'
     );
 
     if (onSaved) {
@@ -129,13 +129,13 @@ export function RatingPanel({ track, theme, onSaved }) {
           }}
         >
           <Heart className={`w-3.5 h-3.5 ${coupDeCoeur ? 'fill-current' : ''}`} />
-          {coupDeCoeur ? 'Coup de cœur du Sanctuaire' : 'Marquer comme Coup de cœur'}
+          {coupDeCoeur ? 'Coup de cœur' : 'Ajouter aux coups de cœur'}
         </button>
       </div>
 
       {/* Pastilles de Moods animées */}
       <div className="p-4 rounded-[24px] bg-white/[0.06] space-y-2.5">
-        <div className="text-xs font-semibold text-white/65">Vibrations / Moods</div>
+        <div className="text-xs font-semibold text-white/65">Ambiances (Moods)</div>
         <div className="flex flex-wrap gap-2">
           {MOOD_LIST.map((mood) => {
             const active = selectedMoods.includes(mood);
@@ -161,14 +161,14 @@ export function RatingPanel({ track, theme, onSaved }) {
       {/* Réflexion personnelle (harmonisée sans bordure dure) */}
       <div className="p-4 rounded-[24px] bg-white/[0.06] space-y-2">
         <label htmlFor="zion-journal" className="block text-xs font-semibold text-white/65">
-          Ce que cette écoute m&apos;inspire
+          Notes d&apos;écoute
         </label>
         <textarea
           id="zion-journal"
           rows={3}
           value={journal}
           onChange={(e) => setJournal(e.target.value)}
-          placeholder="Ambiance, instruments, souvenir, état d'esprit…"
+          placeholder="Instruments, ambiance, contexte d'écoute…"
           className="w-full bg-transparent text-xs leading-relaxed text-white placeholder:text-white/35 outline-none resize-none"
         />
       </div>
@@ -182,7 +182,7 @@ export function RatingPanel({ track, theme, onSaved }) {
         className="w-full py-3 rounded-full text-xs font-bold text-white shadow-lg transition disabled:opacity-60"
         style={{ background: theme.accent }}
       >
-        {saving ? 'Enregistrement…' : 'Enregistrer dans le Sanctuaire'}
+        {saving ? 'Enregistrement…' : 'Enregistrer la note'}
       </motion.button>
 
       <AnimatePresence>

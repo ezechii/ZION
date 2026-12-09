@@ -264,13 +264,14 @@ export function FloatingSheet({
 
                   {!lyricsState.loading && lyricsState.status === 'live' && (
                     <p className="text-xs text-white/65 leading-relaxed">
-                      Flux radio live en cours — profites-en pour capturer tes découvertes dans ZION.
+                      Lecture d&apos;une radio en direct : les paroles synchronisées ne sont pas disponibles pour les
+                      flux live.
                     </p>
                   )}
 
                   {!lyricsState.loading && lyricsState.status === 'instrumental' && (
                     <p className="text-sm font-bold text-white/80 leading-relaxed">
-                      Morceau instrumental — installe-toi et profite des nuances acoustiques.
+                      Morceau instrumental (aucune parole enregistrée).
                     </p>
                   )}
 

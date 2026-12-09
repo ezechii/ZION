@@ -1,8 +1,8 @@
 # Base de données ZION (MySQL 8.0)
 
-Ce dossier contient le schéma relationnel (`01_schema.sql`) et le jeu d'essai initial (`02_seed.sql`) montés automatiquement dans `/docker-entrypoint-initdb.d` au premier lancement de Docker Compose.
+Les scripts `01_schema.sql` et `02_seed.sql` placés dans `database/init/` sont exécutés automatiquement par MySQL au premier démarrage de Docker Compose (`/docker-entrypoint-initdb.d`).
 
-## Modèle Relationnel (ER)
+## Modèle relationnel
 
 ```mermaid
 erDiagram
@@ -51,13 +51,14 @@ erDiagram
     }
 ```
 
-## Garanties d'intégrité intégrées
-- **Notation stricte sur 10 par demi-point :** contraintes `CHECK` sur `ratings.score_sur_10` (`0.0` à `10.0`, multiple exact de `0.5`).
-- **Intégrité référentielle :** `ON DELETE CASCADE` sur `ratings` et `track_moods` ; `ON DELETE SET NULL` sur `tracks.genre_id`.
-- **Indexation ciblée :** index sur `genre_id`, `artiste`, `mood_id`, `score_sur_10` et `(bpm, tonalite_camelot)` pour accélérer la recherche multicritère (`ZION-5`) et l'ordonnancement Auto-Mix.
-- **Vue `v_tracks_summary` :** agrège directement la note moyenne, le nombre de notations, le statut coup de cœur et les moods de chaque morceau.
+## Contraintes et indexation
 
-## Réinitialiser la base en local (Docker)
+La colonne `ratings.score_sur_10` est protégée par deux contraintes `CHECK` MySQL 8 qui imposent une note comprise entre `0.0` et `10.0` par pas exact de `0.5`. Les clés étrangères utilisent `ON DELETE CASCADE` sur `ratings` et `track_moods`, et `ON DELETE SET NULL` sur `tracks.genre_id`.
+
+Des index sont posés sur `genre_id`, `artiste`, `mood_id`, `score_sur_10` et `(bpm, tonalite_camelot)` pour la recherche multicritère (`ZION-5`) et le tri Auto-Mix. La vue `v_tracks_summary` regroupe pour chaque morceau son genre, sa note moyenne, le nombre de notations, son statut coup de cœur et la liste de ses ambiances.
+
+## Réinitialiser la base en local
+
 ```bash
 docker compose down -v
 docker compose up -d
