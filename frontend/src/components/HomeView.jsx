@@ -36,7 +36,7 @@ export function HomeView({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
-      className="min-h-screen w-full bg-black text-white px-6 sm:px-10 lg:px-14 pt-7 pb-32"
+      className="min-h-screen w-full bg-black text-white px-4 sm:px-10 lg:px-14 pt-6 sm:pt-7 pb-44 md:pb-32"
     >
       {/* Top Bar: Full-width SpatialFlow Pill Search + Live API Badge */}
       <header className="w-full flex flex-wrap items-center justify-between gap-4 mb-9">
@@ -76,13 +76,13 @@ export function HomeView({
         <h1 className="zion-title text-4xl sm:text-5xl text-white mt-1">ezeki</h1>
       </section>
 
-      {/* Filter Pills: Genres & Moods */}
-      <section className="space-y-3 mb-10">
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Filter Pills: Horizontal swipe on mobile, wrap on desktop */}
+      <section className="space-y-2.5 mb-9">
+        <div className="flex items-center gap-2 overflow-x-auto sm:flex-wrap no-scrollbar pb-1">
           <button
             type="button"
             onClick={() => onSelectGenre(null)}
-            className={`px-4 py-1.5 rounded-full text-xs font-bold transition ${
+            className={`shrink-0 px-4 py-1.5 rounded-full text-xs font-bold transition ${
               !activeGenre ? 'bg-white text-black' : 'bg-[#161412] text-white/75 hover:bg-white/15'
             }`}
           >
@@ -93,7 +93,7 @@ export function HomeView({
               key={g.id}
               type="button"
               onClick={() => onSelectGenre(activeGenre === g.slug ? null : g.slug)}
-              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${
+              className={`shrink-0 px-4 py-1.5 rounded-full text-xs font-semibold transition ${
                 activeGenre === g.slug ? 'bg-white text-black' : 'bg-[#161412] text-white/75 hover:bg-white/15'
               }`}
             >
@@ -102,7 +102,7 @@ export function HomeView({
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 overflow-x-auto sm:flex-wrap no-scrollbar pb-1">
           {moods.map((m) => {
             const active = activeMood === m.slug;
             return (
@@ -110,7 +110,7 @@ export function HomeView({
                 key={m.id}
                 type="button"
                 onClick={() => onSelectMood(active ? null : m.slug)}
-                className="px-3.5 py-1 rounded-full text-xs font-semibold transition border"
+                className="shrink-0 px-3.5 py-1 rounded-full text-xs font-semibold transition border"
                 style={{
                   background: active ? `${m.couleur_hex}33` : 'transparent',
                   borderColor: active ? m.couleur_hex : 'rgba(255,255,255,0.12)',
@@ -125,7 +125,7 @@ export function HomeView({
       </section>
 
       {/* Section 1: Café Jazz Live · FLAC (1-click Audiophile Live Discovery) */}
-      <section className="mb-11">
+      <section id="section-live" className="mb-11">
         <div className="flex items-center justify-between gap-4 mb-4">
           <h2 className="zion-title text-2xl text-white flex items-center gap-2.5">
             <span>Café Jazz Live</span>
