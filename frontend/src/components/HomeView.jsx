@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Disc3, Play, Radio, Search, Sparkles } from 'lucide-react';
+import { LIVE_FLAC_STATIONS } from '../services/enrichment';
 import { AlbumArtwork } from './AlbumArtwork';
 
 function getGreeting() {
@@ -123,7 +124,42 @@ export function HomeView({
         </div>
       </section>
 
-      {/* Section 1: Recommandés pour ta session (SpatialFlow 2-col Mix de titres) */}
+      {/* Section 1: Café Jazz Live · FLAC (1-click Audiophile Live Discovery) */}
+      <section className="mb-11">
+        <div className="flex items-center justify-between gap-4 mb-4">
+          <h2 className="zion-title text-2xl text-white flex items-center gap-2.5">
+            <span>Café Jazz Live</span>
+            <span className="text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/20">
+              FLAC Lossless
+            </span>
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {LIVE_FLAC_STATIONS.map((station) => (
+            <button
+              key={station.id}
+              type="button"
+              onClick={() => onPlayTrack(station, true)}
+              className="group p-4 rounded-[22px] bg-[#141210] hover:bg-[#1E1B18] flex items-center gap-4 text-left transition border border-white/[0.04]"
+            >
+              <AlbumArtwork track={station} size="sm" className="w-14 h-14 rounded-2xl shrink-0 shadow-md" />
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-bold text-white truncate">{station.titre}</div>
+                <div className="text-xs text-white/55 truncate mt-0.5">{station.album}</div>
+                <div className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400">
+                  <Radio className="w-3 h-3" /> En direct · Gratuit
+                </div>
+              </div>
+              <span className="w-9 h-9 rounded-full bg-white/5 group-hover:bg-white/20 flex items-center justify-center transition shrink-0">
+                <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Section 2: Recommandés pour ta session (SpatialFlow Mix de titres) */}
       <section className="mb-12">
         <div className="flex items-center justify-between gap-4 mb-4">
           <h2 className="zion-title text-2xl text-white">Recommandés pour ta session</h2>
@@ -162,11 +198,6 @@ export function HomeView({
                   <div className="flex items-center gap-2 mt-1 text-[11px] font-mono text-white/45">
                     {track.bpm && <span>{track.bpm} BPM</span>}
                     {track.tonalite_camelot && <span>· {track.tonalite_camelot}</span>}
-                    {track.source_type === 'radio_flac' && (
-                      <span className="inline-flex items-center gap-1 text-emerald-400 font-sans font-semibold">
-                        <Radio className="w-3 h-3" /> FLAC
-                      </span>
-                    )}
                   </div>
                 </div>
                 <span className="w-9 h-9 rounded-full bg-white/5 group-hover:bg-white/20 flex items-center justify-center transition">
@@ -178,7 +209,7 @@ export function HomeView({
         )}
       </section>
 
-      {/* Section 2: Réécouter — Sanctuaire (Large Square Album Art Grid) */}
+      {/* Section 3: Réécouter — Sanctuaire (Large Square Album Art Grid) */}
       <section>
         <div className="flex items-center justify-between mb-4">
           <h2 className="zion-title text-2xl text-white">Réécouter · Sanctuaire</h2>

@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ChevronDown,
   ListMusic,
+  Loader2,
   Maximize2,
   Minimize2,
   MoreVertical,
@@ -18,6 +19,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { AlbumArtwork } from './AlbumArtwork';
+import { AudioVisualizer } from './AudioVisualizer';
 import { FloatingSheet } from './FloatingSheet';
 import { buildTrackTheme, formatDuration } from '../utils/theme';
 
@@ -25,6 +27,16 @@ export function NowPlayingView({
   track,
   queue,
   isPlaying,
+  isBuffering,
+  currentTime,
+  duration,
+  levels,
+  audioError,
+  volume,
+  eqPreset,
+  onChangeVolume,
+  onChangeEqPreset,
+  onSeekPercent,
   onTogglePlay,
   onPrev,
   onNext,
@@ -32,16 +44,22 @@ export function NowPlayingView({
   onSelectTrack,
   isFluid,
   onToggleFluid,
+  onRatingSaved,
 }) {
   const [liked, setLiked] = useState(Boolean(track.coup_de_coeur));
-  const [volume, setVolume] = useState(74);
-  const [progress, setProgress] = useState(42);
   const [openSheet, setOpenSheet] = useState(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
+  useEffect(() => {
+    setLiked(Boolean(track.coup_de_coeur));
+  }, [track.id, track.coup_de_coeur]);
+
   const theme = buildTrackTheme(track.couleur_dominante);
-  const elapsedSeconds = Math.round(((track.duree_secondes || 240) * progress) / 100);
-  const remainingSeconds = Math.max(0, (track.duree_secondes || 240) - elapsedSeconds);
+  const effectiveDuration = duration > 0 ? duration : track.duree_secondes || 30;
+  const progressPct = track.is_live
+    ? 100
+    : Math.min(100, Math.round((currentTime / effectiveDuration) * 100));
+  const remainingSeconds = Math.max(0, effectiveDuration - currentTime);
 
   const toggleBrowserFullscreen = async () => {
     try {
@@ -60,10 +78,10 @@ export function NowPlayingView({
   return (
     <motion.section
       key="now-playing-screen"
-      initial={{ opacity: 0, y: 28 }}
+      initial={{ opacity: 0, y: 24 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 28 }}
-      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+      exit={{ opacity: 0, y: 24 }}
+      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
       className="fixed inset-0 w-screen h-screen overflow-hidden flex flex-col justify-between text-white select-none"
       style={{
         background: isFluid ? theme.bgFluid : theme.bgStatic,
@@ -123,7 +141,7 @@ export function NowPlayingView({
       </header>
 
       {/* Center Stage: Large Centered Album Cover + Sleek PC Controls */}
-      <main className="relative z-10 flex-1 w-full flex flex-col items-center justify-center px-6 sm:px-10">
+      <main className="relative z-10 flex-1 w-full flex flex-col items-center justify-center px-6 sm:px-10 pb-8">
         <div className="w-full max-w-[740px] flex flex-col items-center">
           {/* Huge Centered Album Cover (PC HD/QHD Scale) */}
           <motion.div
@@ -133,8 +151,8 @@ export function NowPlayingView({
             transition={{ type: 'spring', stiffness: 260, damping: 24 }}
             className="zion-cover-shadow rounded-[28px] overflow-hidden mb-8"
             style={{
-              width: 'clamp(280px, 42vh, 410px)',
-              height: 'clamp(280px, 42vh, 410px)',
+              width: 'clamp(290px, 44vh, 420px)',
+              height: 'clamp(290px, 44vh, 420px)',
             }}
           >
             <AlbumArtwork track={track} size="hero" className="w-full h-full" />
@@ -193,24 +211,38 @@ export function NowPlayingView({
             </div>
           </div>
 
-          {/* Sleek PC Scrubbing Bar + Quality Codec Pill */}
+          {/* Sleek PC Scrubbing Bar + Live Visualizer & Codec Badge */}
           <div className="w-full mb-5">
             <input
               type="range"
               min="0"
               max="100"
-              value={progress}
-              onChange={(e) => setProgress(Number(e.target.value))}
+              value={progressPct}
+              disabled={Boolean(track.is_live)}
+              onChange={(e) => onSeekPercent(Number(e.target.value))}
               aria-label="Progression du morceau"
-              className="w-full h-1.5 accent-white cursor-pointer"
+              className="w-full h-1.5 accent-white cursor-pointer disabled:opacity-60"
             />
             <div className="flex items-center justify-between mt-2 text-[11px] font-mono font-semibold text-white/75">
-              <span>{formatDuration(elapsedSeconds)}</span>
-              <span className="px-3 py-0.5 rounded-full bg-white/15 text-[10px] tracking-widest uppercase font-bold text-white/90">
-                {track.source_type === 'radio_flac' ? 'FLAC · 44.1 kHz' : `${(track.source_type || 'HI-FI').toUpperCase()} · ZION`}
-              </span>
-              <span>-{formatDuration(remainingSeconds)}</span>
+              <span>{track.is_live ? 'LIVE' : formatDuration(currentTime)}</span>
+
+              <div className="flex items-center gap-2">
+                <AudioVisualizer levels={levels} accent={theme.accent} isPlaying={isPlaying} />
+                <span className="px-3 py-0.5 rounded-full bg-white/15 text-[10px] tracking-widest uppercase font-bold text-white/90">
+                  {track.is_live
+                    ? 'FLAC LIVE · 16-BIT'
+                    : track.preview_url
+                      ? 'AAC HD · PREVIEW'
+                      : `${(track.source_type || 'HI-FI').toUpperCase()} · ZION`}
+                </span>
+              </div>
+
+              <span>{track.is_live ? '∞' : `-${formatDuration(remainingSeconds)}`}</span>
             </div>
+
+            {audioError && (
+              <div className="text-center text-xs text-amber-200/90 mt-2">{audioError}</div>
+            )}
           </div>
 
           {/* Refined Desktop Transport Row */}
@@ -255,7 +287,9 @@ export function NowPlayingView({
                 className="w-14 h-14 flex items-center justify-center text-white shadow-xl"
                 style={{ background: theme.accent }}
               >
-                {isPlaying ? (
+                {isBuffering ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : isPlaying ? (
                   <Pause className="w-6 h-6 fill-current" />
                 ) : (
                   <Play className="w-6 h-6 fill-current ml-0.5" />
@@ -280,7 +314,7 @@ export function NowPlayingView({
                 min="0"
                 max="100"
                 value={volume}
-                onChange={(e) => setVolume(Number(e.target.value))}
+                onChange={(e) => onChangeVolume(Number(e.target.value))}
                 aria-label="Volume"
                 className="w-24 h-1 accent-white cursor-pointer"
               />
@@ -297,11 +331,13 @@ export function NowPlayingView({
         track={track}
         theme={theme}
         queue={queue}
-        onSelectTrack={(item) => {
-          onSelectTrack(item);
-        }}
+        onSelectTrack={(item) => onSelectTrack(item)}
         isFluid={isFluid}
         onToggleFluid={onToggleFluid}
+        eqPreset={eqPreset}
+        onChangeEqPreset={onChangeEqPreset}
+        currentTime={currentTime}
+        onRatingSaved={onRatingSaved}
       />
     </motion.section>
   );
