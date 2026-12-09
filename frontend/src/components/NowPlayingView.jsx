@@ -289,12 +289,6 @@ export function NowPlayingView({
         </div>
       </main>
 
-      {/* Subtle SpatialFX & Auto-Mix Footer */}
-      <footer className="relative z-10 w-full text-center pb-5 text-xs font-medium text-white/60">
-        ZION Sanctuary · {track.bpm ? `${track.bpm} BPM` : 'Session'}
-        {track.tonalite_camelot ? ` · ${track.tonalite_camelot}` : ''} · {isFluid ? 'Fluid' : 'Static'} Theme
-      </footer>
-
       {/* Harmonized Floating Rounded Sheet */}
       <FloatingSheet
         openTab={openSheet}
