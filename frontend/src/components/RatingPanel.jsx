@@ -40,6 +40,7 @@ export function RatingPanel({ track, theme, onSaved }) {
     setFeedback(null);
 
     const res = await submitRating({
+      track,
       track_id: track.id,
       score_sur_10: score,
       coup_de_coeur: coupDeCoeur,
@@ -51,11 +52,12 @@ export function RatingPanel({ track, theme, onSaved }) {
     setFeedback(
       res.savedOnline
         ? 'Note enregistrée dans MySQL.'
-        : 'Note enregistrée en local (mode aperçu).'
+        : 'Note enregistrée dans ton Sanctuaire.'
     );
 
     if (onSaved) {
       onSaved({
+        track,
         trackId: track.id,
         score_sur_10: score,
         coup_de_coeur: coupDeCoeur,

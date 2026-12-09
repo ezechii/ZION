@@ -1,5 +1,6 @@
 const mediaCache = new Map();
 const lyricsCache = new Map();
+const catalogCache = new Map();
 
 export const LIVE_FLAC_STATIONS = [
   {
@@ -61,7 +62,21 @@ export const LIVE_FLAC_STATIONS = [
   },
 ];
 
-function normalizeText(str) {
+const DEEZER_GENRE_CONFIG = {
+  all: { chartId: 0, query: 'jazz soul hip hop groove', label: 'Tendances mondiales' },
+  jazz: { chartId: 129, query: 'jazz miles davis sade herbie hancock', label: 'Jazz' },
+  'roots-reggae': { chartId: 144, query: 'roots reggae bob marley chronixx Damian Marley', label: 'Roots Reggae' },
+  'soul-neo-soul': { chartId: 165, query: 'neo soul marvin gaye erykah badu cleo sol', label: 'Soul / Neo-Soul' },
+  'samba-bossa': { chartId: 75, query: 'bossa nova samba tom jobim jorge ben elis regina', label: 'Samba / Bossa' },
+  'hip-hop-rap': { chartId: 116, query: 'rap hip hop laylow kendrick lamar nujabes', label: 'Hip-Hop / Rap' },
+  'cinema-score': { chartId: 173, query: 'film score hans zimmer ludovico einaudi', label: 'Cinema Score' },
+  ambient: { chartId: null, query: 'ambient nils frahm brian eno olafur arnalds', label: 'Ambient' },
+  electro: { chartId: 106, query: 'electronic kaytranada daft punk bonobo', label: 'Électro' },
+};
+
+const PALETTE_FALLBACKS = ['#2D4D6E', '#8F5B3C', '#3D5A45', '#5C4738', '#4A6B6E', '#7D6A32', '#4C334D'];
+
+export function normalizeText(str) {
   return (str || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -77,7 +92,6 @@ function artistMatches(expectedArtist, candidateArtist) {
   if (!exp || !cand) return false;
   if (cand.includes(exp) || exp.includes(cand)) return true;
 
-  // Vérifie le premier nom d'artiste (ex. "Bob Marley & The Wailers" -> "bob marley")
   const primaryExp = exp.split(/\s+(?:and|et|feat|ft)\s+/)[0].trim();
   return primaryExp.length >= 3 && (cand.includes(primaryExp) || primaryExp.includes(cand));
 }
@@ -101,7 +115,10 @@ function scoreMatch(track, candArtist, candTitle, candAlbum) {
   return score;
 }
 
-function fetchDeezerJsonp(query) {
+/**
+ * Requête JSONP générique vers l'API publique Deezer (aucun blocage CORS).
+ */
+function fetchDeezerEndpoint(path, params = {}) {
   return new Promise((resolve) => {
     const cbName = `__zion_dz_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
     const script = document.createElement('script');
@@ -138,14 +155,229 @@ function fetchDeezerJsonp(query) {
       }
     };
 
-    script.src = `https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=8&output=jsonp&callback=${cbName}`;
+    const searchParams = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') {
+        searchParams.set(k, String(v));
+      }
+    });
+    searchParams.set('output', 'jsonp');
+    searchParams.set('callback', cbName);
+
+    const cleanPath = path.replace(/^\/+/, '');
+    script.src = `https://api.deezer.com/${cleanPath}?${searchParams.toString()}`;
     document.body.appendChild(script);
   });
 }
 
+function pickFallbackColor(seedNum) {
+  const idx = Math.abs(Number(seedNum) || 0) % PALETTE_FALLBACKS.length;
+  return PALETTE_FALLBACKS[idx];
+}
+
+export function normalizeDeezerTrack(item, genreLabel = null) {
+  if (!item || !item.id) return null;
+  const dzId = Number(item.id);
+  const cover =
+    item.album?.cover_xl ||
+    item.album?.cover_big ||
+    item.album?.cover_medium ||
+    item.artist?.picture_xl ||
+    null;
+
+  return {
+    id: `dz_${dzId}`,
+    deezer_id: dzId,
+    deezer_artist_id: item.artist?.id ? Number(item.artist.id) : null,
+    deezer_url: item.link || `https://www.deezer.com/track/${dzId}`,
+    titre: item.title_short || item.title || 'Titre sans nom',
+    artiste: item.artist?.name || 'Artiste inconnu',
+    album: item.album?.title || null,
+    annee: null,
+    url_pochette: cover,
+    duree_secondes: Number(item.duration) > 0 ? Number(item.duration) : 210,
+    couleur_dominante: pickFallbackColor(dzId),
+    bpm: item.bpm && Number(item.bpm) > 0 ? Math.round(Number(item.bpm)) : null,
+    tonalite_camelot: null,
+    source_type: 'deezer',
+    preview_url: item.preview || null,
+    genre_nom: genreLabel || null,
+    note_moyenne: null,
+    coup_de_coeur: false,
+    moods: [],
+    is_external: true,
+  };
+}
+
+function normalizeItunesTrack(item, genreLabel = null) {
+  if (!item || !item.trackId) return null;
+  const itId = Number(item.trackId);
+  const cover = item.artworkUrl100
+    ? item.artworkUrl100.replace('100x100bb', '1000x1000bb')
+    : null;
+  const year = item.releaseDate ? Number(String(item.releaseDate).slice(0, 4)) : null;
+
+  return {
+    id: `it_${itId}`,
+    deezer_id: null,
+    itunes_id: itId,
+    itunes_url: item.trackViewUrl || null,
+    titre: item.trackName || 'Titre sans nom',
+    artiste: item.artistName || 'Artiste inconnu',
+    album: item.collectionName || null,
+    annee: Number.isFinite(year) ? year : null,
+    url_pochette: cover,
+    duree_secondes: item.trackTimeMillis ? Math.max(30, Math.round(item.trackTimeMillis / 1000)) : 210,
+    couleur_dominante: pickFallbackColor(itId),
+    bpm: null,
+    tonalite_camelot: null,
+    source_type: 'deezer',
+    preview_url: item.previewUrl || null,
+    genre_nom: genreLabel || item.primaryGenreName || null,
+    note_moyenne: null,
+    coup_de_coeur: false,
+    moods: [],
+    is_external: true,
+  };
+}
+
+async function searchItunesCatalogFallback(query, limit = 24, genreLabel = null) {
+  try {
+    const encoded = encodeURIComponent(query);
+    const res = await fetch(
+      `https://itunes.apple.com/search?term=${encoded}&entity=song&country=FR&limit=${limit}`
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data?.results || []).map((it) => normalizeItunesTrack(it, genreLabel)).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function dedupeCatalogTracks(list) {
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    if (!item) continue;
+    const key = `${normalizeText(item.artiste)}::${normalizeText(item.titre)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
+}
+
+/**
+ * Recherche en direct dans tout le catalogue mondial Deezer (avec repli iTunes FR).
+ */
+export async function searchDeezerCatalog(query, limit = 24) {
+  const clean = (query || '').trim();
+  if (!clean) return [];
+
+  const cacheKey = `search::${clean.toLowerCase()}::${limit}`;
+  if (catalogCache.has(cacheKey)) {
+    return catalogCache.get(cacheKey);
+  }
+
+  const payload = await fetchDeezerEndpoint('search', { q: clean, limit });
+  let tracks = (payload?.data || [])
+    .map((item) => normalizeDeezerTrack(item))
+    .filter(Boolean);
+
+  if (tracks.length === 0) {
+    tracks = await searchItunesCatalogFallback(clean, limit);
+  }
+
+  const unique = dedupeCatalogTracks(tracks);
+  if (unique.length > 0) {
+    catalogCache.set(cacheKey, unique);
+  }
+  return unique;
+}
+
+/**
+ * Charge les tendances mondiales ou une sélection vivante par genre depuis Deezer.
+ */
+export async function fetchDeezerChart(genreSlug = null, limit = 18) {
+  const slugKey = genreSlug || 'all';
+  const cfg = DEEZER_GENRE_CONFIG[slugKey] || {
+    chartId: null,
+    query: genreSlug ? genreSlug.replace(/-/g, ' ') : 'jazz soul groove',
+    label: genreSlug || 'Sélection mondiale',
+  };
+
+  const cacheKey = `chart::${slugKey}::${limit}`;
+  if (catalogCache.has(cacheKey)) {
+    return catalogCache.get(cacheKey);
+  }
+
+  const genreLabel = slugKey === 'all' ? null : cfg.label;
+  let tracks = [];
+
+  if (cfg.chartId !== null) {
+    const chartPayload = await fetchDeezerEndpoint(`chart/${cfg.chartId}/tracks`, { limit });
+    const rawList = chartPayload?.data || chartPayload?.tracks?.data || [];
+    tracks = rawList.map((item) => normalizeDeezerTrack(item, genreLabel)).filter(Boolean);
+  }
+
+  if (tracks.length < 6 && cfg.query) {
+    const searchPayload = await fetchDeezerEndpoint('search', { q: cfg.query, limit });
+    const extra = (searchPayload?.data || [])
+      .map((item) => normalizeDeezerTrack(item, genreLabel))
+      .filter(Boolean);
+    tracks = [...tracks, ...extra];
+  }
+
+  if (tracks.length === 0 && cfg.query) {
+    tracks = await searchItunesCatalogFallback(cfg.query, limit, genreLabel);
+  }
+
+  const unique = dedupeCatalogTracks(tracks).slice(0, limit);
+  if (unique.length > 0) {
+    catalogCache.set(cacheKey, unique);
+  }
+  return unique;
+}
+
+/**
+ * Récupère des titres similaires / radio d'artiste sur Deezer pour alimenter l'Auto-Mix V2.
+ */
+export async function fetchDeezerRelatedTracks(track, limit = 16) {
+  if (!track) return [];
+  const cacheKey = `related::${track.deezer_artist_id || normalizeText(track.artiste)}::${limit}`;
+  if (catalogCache.has(cacheKey)) {
+    return catalogCache.get(cacheKey);
+  }
+
+  let tracks = [];
+
+  if (track.deezer_artist_id) {
+    const radioPayload = await fetchDeezerEndpoint(`artist/${track.deezer_artist_id}/radio`, { limit });
+    tracks = (radioPayload?.data || [])
+      .map((item) => normalizeDeezerTrack(item, track.genre_nom || null))
+      .filter(Boolean);
+  }
+
+  if (tracks.length < 4 && track.artiste) {
+    const fallback = await searchDeezerCatalog(track.artiste, limit);
+    tracks = [...tracks, ...fallback];
+  }
+
+  const currentKey = `${normalizeText(track.artiste)}::${normalizeText(track.titre)}`;
+  const unique = dedupeCatalogTracks(tracks)
+    .filter((t) => `${normalizeText(t.artiste)}::${normalizeText(t.titre)}` !== currentKey)
+    .slice(0, limit);
+
+  if (unique.length > 0) {
+    catalogCache.set(cacheKey, unique);
+  }
+  return unique;
+}
+
 async function lookupDeezer(track) {
   const query = `${track.artiste} ${track.titre}${track.album ? ` ${track.album}` : ''}`;
-  const payload = await fetchDeezerJsonp(query);
+  const payload = await fetchDeezerEndpoint('search', { q: query, limit: 8 });
   const list = payload?.data || [];
   let best = null;
   let bestScore = -1;
@@ -160,8 +392,12 @@ async function lookupDeezer(track) {
 
   if (!best) return null;
   return {
+    deezerId: best.id ? Number(best.id) : null,
+    deezerArtistId: best.artist?.id ? Number(best.artist.id) : null,
+    deezerUrl: best.link || (best.id ? `https://www.deezer.com/track/${best.id}` : null),
     artworkUrl: best.album?.cover_xl || best.album?.cover_big || null,
     previewUrl: best.preview || null,
+    durationSeconds: Number(best.duration) > 0 ? Number(best.duration) : null,
   };
 }
 
@@ -185,8 +421,9 @@ async function lookupItunes(track) {
 
     if (!best) return null;
     return {
-      artworkUrl: best.artworkUrl100 ? best.artworkUrl100.replace('100x100bb', '600x600bb') : null,
+      artworkUrl: best.artworkUrl100 ? best.artworkUrl100.replace('100x100bb', '1000x1000bb') : null,
       previewUrl: best.previewUrl || null,
+      durationSeconds: best.trackTimeMillis ? Math.round(best.trackTimeMillis / 1000) : null,
     };
   } catch {
     return null;
@@ -194,9 +431,7 @@ async function lookupItunes(track) {
 }
 
 /**
- * Enrichit un morceau avec sa vraie pochette HD et un extrait audio :
- * interroge Deezer (catalogue FR complet, 1000x1000) puis iTunes FR en secours,
- * en vérifiant systématiquement la correspondance de l'artiste.
+ * Enrichit un morceau du Sanctuaire avec sa pochette HD 1000x1000 et son identifiant Deezer.
  */
 export async function enrichTrackMedia(track) {
   if (!track || track.is_live) return null;
@@ -209,12 +444,16 @@ export async function enrichTrackMedia(track) {
   if (!result || (!result.artworkUrl && !result.previewUrl)) {
     const fallback = await lookupItunes(track);
     result = {
+      deezerId: result?.deezerId || null,
+      deezerArtistId: result?.deezerArtistId || null,
+      deezerUrl: result?.deezerUrl || null,
       artworkUrl: result?.artworkUrl || fallback?.artworkUrl || null,
       previewUrl: result?.previewUrl || fallback?.previewUrl || null,
+      durationSeconds: result?.durationSeconds || fallback?.durationSeconds || null,
     };
   }
 
-  const finalResult = result.artworkUrl || result.previewUrl ? result : null;
+  const finalResult = result.artworkUrl || result.previewUrl || result.deezerId ? result : null;
   mediaCache.set(key, finalResult);
   return finalResult;
 }
