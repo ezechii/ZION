@@ -9,7 +9,7 @@ export function MiniPlayer({ track, isPlaying, onTogglePlay, onNext, onOpenFulls
   if (!track) return null;
 
   return (
-    <div className="fixed bottom-5 inset-x-0 z-20 flex justify-center px-5 pointer-events-none">
+    <div className="fixed bottom-[76px] md:bottom-5 inset-x-0 z-20 flex justify-center px-3.5 md:px-5 pointer-events-none">
       <motion.div
         layout
         initial={{ opacity: 0, y: 24 }}

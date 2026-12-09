@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
+import { BottomNav } from './components/BottomNav';
 import { HomeView } from './components/HomeView';
 import { MiniPlayer } from './components/MiniPlayer';
 import { NowPlayingView } from './components/NowPlayingView';
@@ -259,13 +260,28 @@ export function App() {
       </AnimatePresence>
 
       {viewMode === 'home' && (
-        <MiniPlayer
-          track={currentTrack}
-          isPlaying={engine.isPlaying}
-          onTogglePlay={engine.togglePlay}
-          onNext={() => handleStep(1)}
-          onOpenFullscreen={() => setViewMode('player')}
-        />
+        <>
+          <MiniPlayer
+            track={currentTrack}
+            isPlaying={engine.isPlaying}
+            onTogglePlay={engine.togglePlay}
+            onNext={() => handleStep(1)}
+            onOpenFullscreen={() => setViewMode('player')}
+          />
+          <BottomNav
+            viewMode={viewMode}
+            onGoHome={() => {
+              setViewMode('home');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onJumpLive={() => {
+              setViewMode('home');
+              document.getElementById('section-live')?.scrollIntoView({ behavior: 'smooth' });
+            }}
+            onStartAutoMix={handleStartAutoMix}
+            onOpenPlayer={() => setViewMode('player')}
+          />
+        </>
       )}
     </div>
   );

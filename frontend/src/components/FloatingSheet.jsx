@@ -57,11 +57,11 @@ export function FloatingSheet({
 
           <motion.aside
             key="sheet-panel"
-            initial={{ opacity: 0, x: 36, scale: 0.97 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={{ opacity: 0, x: 36, scale: 0.97 }}
+            initial={{ opacity: 0, y: 28, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 28, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-            className="fixed top-5 right-5 bottom-5 z-40 w-[calc(100%-2.5rem)] sm:w-[400px] zion-sheet rounded-[32px] p-6 flex flex-col justify-between overflow-y-auto text-white"
+            className="fixed left-3 right-3 bottom-3 max-h-[82vh] sm:left-auto sm:top-5 sm:right-5 sm:bottom-5 sm:max-h-none z-40 sm:w-[400px] zion-sheet rounded-[32px] p-5 sm:p-6 flex flex-col justify-between overflow-y-auto text-white"
             style={{ background: theme.sheetBg }}
           >
             <div className="space-y-5">

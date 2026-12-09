@@ -141,15 +141,18 @@ jobs:
           test "$STATUS_BAD" -eq 400
           echo "OK: Tous les endpoints REST ZION-5 sont validés end-to-end !"
 
-      - name: Check Frontend (static or Vite build when available)
+      - name: Check Frontend (Vite build + PWA manifest & service worker)
         run: |
           if [ -f frontend/package.json ]; then
             cd frontend
             npm ci
             npm run build
+            test -f dist/manifest.json
+            test -f dist/sw.js
+            node -e "const m = JSON.parse(require('fs').readFileSync('dist/manifest.json','utf8')); if (!m.name || !m.icons?.length) process.exit(1);"
+            echo "OK: Build Vite + manifest.json + sw.js validés."
           else
             test -f frontend/index.html
-            echo "OK: frontend/index.html présent (le build Vite sera exécuté automatiquement au Sprint 3)."
           fi
 
       - name: Tear down Docker stack

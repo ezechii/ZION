@@ -117,7 +117,7 @@ export function NowPlayingView({
       />
 
       {/* Top Navigation Bar */}
-      <header className="relative z-20 w-full flex items-center justify-between px-8 pt-6 pb-2">
+      <header className="relative z-20 w-full flex items-center justify-between px-5 sm:px-8 pt-[max(1.25rem,env(safe-area-inset-top))] pb-2">
         <button
           type="button"
           onClick={onMinimize}
@@ -254,10 +254,10 @@ export function NowPlayingView({
             )}
           </div>
 
-          {/* Refined Desktop Transport Row */}
-          <div className="w-full grid grid-cols-3 items-center gap-4">
+          {/* Refined Desktop + Touch Mobile Transport Row */}
+          <div className="w-full grid grid-cols-1 sm:grid-cols-3 items-center gap-4">
             {/* Left: Shuffle / Repeat */}
-            <div className="flex items-center gap-2">
+            <div className="hidden sm:flex items-center gap-2">
               <button
                 type="button"
                 aria-label="Lecture aléatoire"
@@ -274,13 +274,13 @@ export function NowPlayingView({
               </button>
             </div>
 
-            {/* Center: Compact Expressive Transport (44px Prev/Next + 56px Morphing Squircle Play) */}
-            <div className="flex items-center justify-center gap-3">
+            {/* Center: Expressive Transport (generous touch targets on mobile, compact on PC) */}
+            <div className="flex items-center justify-center gap-4 sm:gap-3">
               <button
                 type="button"
                 onClick={onPrev}
                 aria-label="Morceau précédent"
-                className="w-11 h-11 rounded-full zion-pill flex items-center justify-center"
+                className="w-14 h-12 sm:w-11 sm:h-11 rounded-full zion-pill flex items-center justify-center"
               >
                 <SkipBack className="w-5 h-5 fill-current" />
               </button>
@@ -289,11 +289,11 @@ export function NowPlayingView({
                 type="button"
                 onClick={onTogglePlay}
                 aria-label={isPlaying ? 'Pause' : 'Lecture'}
-                animate={{ borderRadius: isPlaying ? '18px' : '28px' }}
+                animate={{ borderRadius: isPlaying ? '20px' : '32px' }}
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.94 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                className="w-14 h-14 flex items-center justify-center text-white shadow-xl"
+                className="w-16 h-16 sm:w-14 sm:h-14 flex items-center justify-center text-white shadow-xl"
                 style={{ background: theme.accent }}
               >
                 {isBuffering ? (
@@ -309,14 +309,14 @@ export function NowPlayingView({
                 type="button"
                 onClick={onNext}
                 aria-label="Morceau suivant"
-                className="w-11 h-11 rounded-full zion-pill flex items-center justify-center"
+                className="w-14 h-12 sm:w-11 sm:h-11 rounded-full zion-pill flex items-center justify-center"
               >
                 <SkipForward className="w-5 h-5 fill-current" />
               </button>
             </div>
 
-            {/* Right: Desktop Volume */}
-            <div className="flex items-center justify-end gap-2">
+            {/* Right: Desktop Volume (hidden on touch phones) */}
+            <div className="hidden sm:flex items-center justify-end gap-2">
               <Volume2 className="w-4 h-4 text-white/75 shrink-0" />
               <input
                 type="range"
